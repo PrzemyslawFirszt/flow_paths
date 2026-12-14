@@ -25,5 +25,11 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
+    
+<Target Name="PostBuild" AfterTargets="Build">
+  <MakeDir Directories="$(ProjectDir)deploy" />
+  <Copy SourceFiles="$(TargetPath)"
+        DestinationFolder="$(ProjectDir)deploy" />
+</Target>
 
 </Project>

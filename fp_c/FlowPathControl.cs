@@ -1,161 +1,97 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
-
 namespace FlowPath
 {
     public class FlowPathControl : UserControl
     {
-        private GroupBox grpColour;
-
-        private RadioButton rbGreen;
-        private RadioButton rbDarkGreen;
-        private RadioButton rbOrange;
-        private RadioButton rbCyan;
-        private RadioButton rbBlue;
-        private RadioButton rbMagenta;
-        private RadioButton rbPurple;
-
-        private GroupBox grpMode;
-        private RadioButton rbFullHatch;
-        private RadioButton rbHalfHatch;
-        private RadioButton rbTextOnly;
-
+        private readonly FlowLayoutPanel list;
+        private static readonly string[,] entries = {
+            {"O", "Valve open / component on"},
+            {"C", "Valve closed / component off"},
+            {"I", "Open / on in intermittent path"},
+            {"P", "Open / close based on setpoint"},
+            {"V", "Control valve on main flow path"},
+            {"VI", "Control valve on intermittent path"},
+            {"M", "Instrument under monitoring"},
+            {"MI", "Monitoring on intermittent path"},
+            {"SO", "Sequential opening in a step"},
+            {"SC", "Sequential closing in a step"},
+            {"ST", "Sequential timer operation"}
+        };
         public FlowPathControl()
         {
-            InitializeComponent();
-        }
-
-        private void InitializeComponent()
-        {
-            grpColour = new GroupBox();
-            grpMode = new GroupBox();
-
-            rbGreen = new RadioButton();
-            rbDarkGreen = new RadioButton();
-            rbOrange = new RadioButton();
-            rbCyan = new RadioButton();
-            rbBlue = new RadioButton();
-            rbMagenta = new RadioButton();
-            rbPurple = new RadioButton();
-
-            rbFullHatch = new RadioButton();
-            rbHalfHatch = new RadioButton();
-            rbTextOnly = new RadioButton();
-
-            SuspendLayout();
-
-            //
-            // Colour group
-            //
-            grpColour.Text = "Colour";
-            grpColour.Location = new Point(10, 10);
-            grpColour.Size = new Size(220, 200);
-
-            rbGreen.Text = "Green";
-            rbGreen.Location = new Point(10, 20);
-            rbGreen.Checked = true;
-
-            rbDarkGreen.Text = "Dark Green";
-            rbDarkGreen.Location = new Point(10, 45);
-
-            rbOrange.Text = "Orange";
-            rbOrange.Location = new Point(10, 70);
-
-            rbCyan.Text = "Cyan";
-            rbCyan.Location = new Point(10, 95);
-
-            rbBlue.Text = "Blue";
-            rbBlue.Location = new Point(10, 120);
-
-            rbMagenta.Text = "Magenta";
-            rbMagenta.Location = new Point(10, 145);
-
-            rbPurple.Text = "Purple";
-            rbPurple.Location = new Point(10, 170);
-
-            grpColour.Controls.Add(rbGreen);
-            grpColour.Controls.Add(rbDarkGreen);
-            grpColour.Controls.Add(rbOrange);
-            grpColour.Controls.Add(rbCyan);
-            grpColour.Controls.Add(rbBlue);
-            grpColour.Controls.Add(rbMagenta);
-            grpColour.Controls.Add(rbPurple);
-
-            //
-            // Mode group
-            //
-            grpMode.Text = "Mode";
-            grpMode.Location = new Point(10, 220);
-            grpMode.Size = new Size(220, 100);
-
-            rbFullHatch.Text = "Full Hatch";
-            rbFullHatch.Location = new Point(10, 20);
-            rbFullHatch.Checked = true;
-
-            rbHalfHatch.Text = "Half Hatch";
-            rbHalfHatch.Location = new Point(10, 45);
-
-            rbTextOnly.Text = "Text Only";
-            rbTextOnly.Location = new Point(10, 70);
-
-            grpMode.Controls.Add(rbFullHatch);
-            grpMode.Controls.Add(rbHalfHatch);
-            grpMode.Controls.Add(rbTextOnly);
-
-            //
-            // Events
-            //
-            rbGreen.CheckedChanged += ColourChanged;
-            rbDarkGreen.CheckedChanged += ColourChanged;
-            rbOrange.CheckedChanged += ColourChanged;
-            rbCyan.CheckedChanged += ColourChanged;
-            rbBlue.CheckedChanged += ColourChanged;
-            rbMagenta.CheckedChanged += ColourChanged;
-            rbPurple.CheckedChanged += ColourChanged;
-
-            rbFullHatch.CheckedChanged += ModeChanged;
-            rbHalfHatch.CheckedChanged += ModeChanged;
-            rbTextOnly.CheckedChanged += ModeChanged;
-
-            //
-            // Control
-            //
-            Controls.Add(grpColour);
-            Controls.Add(grpMode);
-
             Dock = DockStyle.Fill;
-            Size = new Size(250, 340);
-
-            ResumeLayout(false);
+            list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
+                WrapContents = false, AutoScroll = true, Padding = new Padding(5) };
+            Controls.Add(list);
+            for (int i = 0; i < entries.GetLength(0); i++) AddEntry(entries[i, 0], entries[i, 1]);
+            list.SizeChanged += (s, e) => ResizeRows();
+            ResizeRows();
         }
-
-        private void ColourChanged(object sender, EventArgs e)
+        private void AddEntry(string code, string description)
         {
-            if (rbGreen.Checked)
-                FlowPathSettings.Colour = FlowPathColours.GREEN_LAYER;
-            else if (rbDarkGreen.Checked)
-                FlowPathSettings.Colour = FlowPathColours.DARK_GREEN_LAYER;
-            else if (rbOrange.Checked)
-                FlowPathSettings.Colour = FlowPathColours.ORANGE_LAYER;
-            else if (rbCyan.Checked)
-                FlowPathSettings.Colour = FlowPathColours.CYAN_LAYER;
-            else if (rbBlue.Checked)
-                FlowPathSettings.Colour = FlowPathColours.BLUE_LAYER;
-            else if (rbMagenta.Checked)
-                FlowPathSettings.Colour = FlowPathColours.MAGENTA_LAYER;
-            else if (rbPurple.Checked)
-                FlowPathSettings.Colour = FlowPathColours.VIOLET_LAYER;
+            Panel row = new Panel { Width = 265, Height = 54, Margin = new Padding(0, 0, 0, 3) };
+            RadioButton radio = new RadioButton { Location = new Point(2, 16), Size = new Size(22, 24),
+                AccessibleName = code + ": " + description };
+            Panel icon = new Panel { Location = new Point(27, 10), Size = new Size(36, 34), Cursor = Cursors.Hand };
+            icon.Paint += (s, e) => DrawIcon(e.Graphics, icon.ClientRectangle, code);
+            icon.Click += (s, e) => radio.Checked = true;
+            Label name = new Label { Text = code, Location = new Point(69, 6), Size = new Size(39, 35),
+                Font = new Font(Font.FontFamily, 12, FontStyle.Bold), Cursor = Cursors.Hand };
+            Label detail = new Label { Text = description, Location = new Point(110, 6), Size = new Size(150, 44),
+                AutoEllipsis = true, Cursor = Cursors.Hand };
+            name.Click += (s, e) => radio.Checked = true;
+            detail.Click += (s, e) => radio.Checked = true;
+            radio.CheckedChanged += (s, e) => {
+                if (!radio.Checked) return;
+                foreach (Control item in list.Controls) {
+                    RadioButton other = (RadioButton)item.Controls[0];
+                    if (other != radio) other.Checked = false;
+                }
+                FlowPathSettings.State = code;
+            };
+            row.Controls.Add(radio);
+            row.Controls.Add(icon);
+            row.Controls.Add(name);
+            row.Controls.Add(detail);
+            list.Controls.Add(row);
+            string current = FlowPathSettings.State;
+            radio.Checked = current == code || (current == "OPENED" && code == "O") ||
+                (current == "CLOSED" && code == "C") || (current == "MONITOR" && code == "M");
         }
-
-        private void ModeChanged(object sender, EventArgs e)
+        private void ResizeRows()
         {
-            if (rbFullHatch.Checked)
-                FlowPathSettings.Mode = "FULL_HATCH";
-            else if (rbHalfHatch.Checked)
-                FlowPathSettings.Mode = "HALF_HATCH";
-            else if (rbTextOnly.Checked)
-                FlowPathSettings.Mode = "TEXT_ONLY";
+            int width = Math.Max(265, list.ClientSize.Width - 30);
+            foreach (Control row in list.Controls) {
+                row.Width = width;
+                row.Controls[3].Width = Math.Max(120, width - 116);
+            }
+        }
+        private static void DrawIcon(Graphics g, Rectangle bounds, string code)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle box = new Rectangle(2, 3, bounds.Width - 5, bounds.Height - 7);
+            Color green = Color.FromArgb(0, 255, 0);
+            Color orange = Color.FromArgb(255, 136, 97);
+            Color cyan = Color.FromArgb(0, 225, 255);
+            Color pink = Color.FromArgb(249, 124, 253);
+            Color fill = code == "C" || code == "SC" ? orange :
+                code == "M" || code == "MI" ? cyan :
+                code == "V" || code == "VI" ? pink : green;
+            bool split = code == "P" || code == "ST";
+            bool hatched = code == "I" || code == "V" || code == "VI" || code == "MI";
+            using (Brush b = new SolidBrush(Color.FromArgb(65, fill))) g.FillRectangle(b, box);
+            if (split) {
+                Rectangle right = new Rectangle(box.X + box.Width / 2, box.Y, box.Width - box.Width / 2, box.Height);
+                using (Brush b = new SolidBrush(Color.FromArgb(100, orange))) g.FillRectangle(b, right);
+            }
+            if (hatched) {
+                using (Brush b = new HatchBrush(HatchStyle.ForwardDiagonal, Color.FromArgb(150, fill), Color.Transparent))
+                    g.FillRectangle(b, box);
+            }
+            using (Pen p = new Pen(fill, 1.4f)) g.DrawRectangle(p, box);
         }
     }
 }
