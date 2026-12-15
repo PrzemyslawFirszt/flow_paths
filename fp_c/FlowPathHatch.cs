@@ -2,6 +2,7 @@ using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using System;
+using System.Collections.Generic;
 
 namespace FlowPath
 {
@@ -46,15 +47,14 @@ namespace FlowPath
 
             DrawOrderTable draw_order =
                 (DrawOrderTable)tr.GetObject(
-                    space.DrawOrderTableId,
-                    OpenMode.ForWrite);
+                    space.DrawOrderTableId, OpenMode.ForWrite);
 
             draw_order.MoveToBottom(
                 new ObjectIdCollection { reference.ObjectId });
 
-	    AddAttributeReference(tr, reference, state);
+            AddAttributeReference(tr, reference, state);
 
-	    return reference.ObjectId;
+            return reference.ObjectId;
         }
 
         private static string NormalizeState(string state)
@@ -79,29 +79,79 @@ namespace FlowPath
                 (BlockTable)tr.GetObject(
                     db.BlockTableId, OpenMode.ForRead);
 
+            BlockTableRecord definition;
+            ObjectId definition_id;
+
             if (block_table.Has(block_name))
-                return block_table[block_name];
+            {
+                definition_id = block_table[block_name];
 
-            block_table.UpgradeOpen();
+                definition = (BlockTableRecord)tr.GetObject(
+                    definition_id, OpenMode.ForWrite);
 
-            BlockTableRecord definition =
-                new BlockTableRecord();
+                // Refresh existing geometry while preserving
+                // the attribute definition and its references.
+                List<ObjectId> old_geometry = new List<ObjectId>();
 
-            definition.Name = block_name;
-            definition.Origin = Point3d.Origin;
+                foreach (ObjectId id in definition)
+                {
+                    DBObject obj = tr.GetObject(
+                        id, OpenMode.ForRead);
 
-            ObjectId definition_id =
-                block_table.Add(definition);
+                    if (obj is Entity &&
+                        !(obj is AttributeDefinition))
+                    {
+                        old_geometry.Add(id);
+                    }
+                }
 
-            tr.AddNewlyCreatedDBObject(definition, true);
+                foreach (ObjectId id in old_geometry)
+                {
+                    Entity entity = (Entity)tr.GetObject(
+                        id, OpenMode.ForWrite);
 
-            CreateDefinitionGeometry(
-                tr, definition, state);
+                    entity.Erase();
+                }
+            }
+            else
+            {
+                block_table.UpgradeOpen();
 
-	    if (RequiresText(state))
-		AddAttributeDefinition(tr, definition);
+                definition = new BlockTableRecord();
+                definition.Name = block_name;
+                definition.Origin = Point3d.Origin;
+
+                definition_id = block_table.Add(definition);
+                tr.AddNewlyCreatedDBObject(definition, true);
+            }
+
+            CreateDefinitionGeometry(tr, definition, state);
+
+            if (RequiresText(state) &&
+                !HasAttributeDefinition(tr, definition))
+            {
+                AddAttributeDefinition(tr, definition);
+            }
 
             return definition_id;
+        }
+
+        private static bool HasAttributeDefinition(
+            Transaction tr,
+            BlockTableRecord definition)
+        {
+            foreach (ObjectId id in definition)
+            {
+                AttributeDefinition attribute =
+                    tr.GetObject(id, OpenMode.ForRead)
+                    as AttributeDefinition;
+
+                if (attribute != null &&
+                    attribute.Tag == "FP_TEXT")
+                    return true;
+            }
+
+            return false;
         }
 
         private static void CreateDefinitionGeometry(
@@ -109,7 +159,8 @@ namespace FlowPath
             BlockTableRecord definition,
             string state)
         {
-            string layer;
+            string fill_layer;
+            string outline_layer;
             bool striped = false;
             bool split = false;
 
@@ -117,37 +168,49 @@ namespace FlowPath
             {
                 case "O":
                 case "SO":
-                    layer = FlowPathColours.GREEN_LAYER;
+                    fill_layer = FlowPathColours.GREEN_LAYER;
+                    outline_layer = FlowPathColours.GREEN_LAYER;
                     break;
 
                 case "C":
                 case "SC":
-                    layer = FlowPathColours.ORANGE_LAYER;
+                    fill_layer = FlowPathColours.ORANGE_LAYER;
+                    outline_layer = FlowPathColours.ORANGE_LAYER;
                     break;
 
                 case "I":
-                    layer = FlowPathColours.GREEN_LAYER;
+                    fill_layer = FlowPathColours.GREEN_LAYER;
+                    outline_layer = FlowPathColours.ORANGE_LAYER;
                     striped = true;
                     break;
 
                 case "P":
                 case "ST":
-                    layer = FlowPathColours.GREEN_LAYER;
+                    fill_layer = FlowPathColours.GREEN_LAYER;
+                    outline_layer = FlowPathColours.GREEN_LAYER;
                     split = true;
                     break;
 
                 case "V":
+                    fill_layer = FlowPathColours.MAGENTA_LAYER;
+                    outline_layer = FlowPathColours.MAGENTA_LAYER;
+                    striped = true;
+                    break;
+
                 case "VI":
-                    layer = FlowPathColours.MAGENTA_LAYER;
+                    fill_layer = FlowPathColours.MAGENTA_LAYER;
+                    outline_layer = FlowPathColours.DARK_GREEN_LAYER;
                     striped = true;
                     break;
 
                 case "M":
-                    layer = FlowPathColours.CYAN_LAYER;
+                    fill_layer = FlowPathColours.CYAN_LAYER;
+                    outline_layer = FlowPathColours.CYAN_LAYER;
                     break;
 
                 case "MI":
-                    layer = FlowPathColours.CYAN_LAYER;
+                    fill_layer = FlowPathColours.CYAN_LAYER;
+                    outline_layer = FlowPathColours.CYAN_LAYER;
                     striped = true;
                     break;
 
@@ -158,16 +221,15 @@ namespace FlowPath
 
             if (split)
             {
-                AddFill(
-                    tr, definition,
+                AddFill(tr, definition,
                     0, 0, 0.5, 1,
                     FlowPathColours.GREEN_LAYER);
 
-                AddFill(
-                    tr, definition,
+                AddFill(tr, definition,
                     0.5, 0, 0.5, 1,
                     FlowPathColours.ORANGE_LAYER);
 
+                // Left outer border: green.
                 AddBorderSegment(tr, definition,
                     0, 0, 0, 1,
                     FlowPathColours.GREEN_LAYER);
@@ -180,6 +242,7 @@ namespace FlowPath
                     0, 0, 0.5, 0,
                     FlowPathColours.GREEN_LAYER);
 
+                // Right outer border: orange.
                 AddBorderSegment(tr, definition,
                     1, 0, 1, 1,
                     FlowPathColours.ORANGE_LAYER);
@@ -194,16 +257,15 @@ namespace FlowPath
             }
             else
             {
-                AddFill(
-                    tr, definition,
-                    0, 0, 1, 1, layer);
+                AddFill(tr, definition,
+                    0, 0, 1, 1, fill_layer);
 
                 if (striped)
                     AddDiagonalLines(
-                        tr, definition, layer);
+                        tr, definition, fill_layer);
 
                 AddOutline(
-                    tr, definition, layer);
+                    tr, definition, outline_layer);
             }
         }
 
@@ -258,16 +320,13 @@ namespace FlowPath
             tr.AddNewlyCreatedDBObject(hatch, true);
 
             hatch.SetHatchPattern(
-                HatchPatternType.PreDefined,
-                "SOLID");
+                HatchPatternType.PreDefined, "SOLID");
 
             hatch.Associative = false;
 
             hatch.AppendLoop(
                 HatchLoopTypes.External,
-                new ObjectIdCollection {
-                    boundary.ObjectId
-                });
+                new ObjectIdCollection { boundary.ObjectId });
 
             hatch.EvaluateHatch(true);
 
@@ -285,8 +344,6 @@ namespace FlowPath
             outline.Layer = layer;
             outline.ColorIndex = 256;
             outline.Transparency = new Transparency(255);
-
-            // Lineweight does not scale with block dimensions.
             outline.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(outline);
@@ -326,17 +383,19 @@ namespace FlowPath
         {
             double spacing = 0.2;
 
-            for (int i = 1; i < 10; i++)
+            // Lines rise from bottom-left towards top-right.
+            // Each line is clipped to the 1 x 1 square.
+            for (int i = -4; i <= 4; i++)
             {
                 double offset = i * spacing;
 
-                double x1 = Math.Max(0, offset - 1);
-                double y1 = offset - x1;
+                double x1 = Math.Max(0, -offset);
+                double y1 = Math.Max(0, offset);
 
-                double x2 = Math.Min(1, offset);
-                double y2 = offset - x2;
+                double x2 = Math.Min(1, 1 - offset);
+                double y2 = Math.Min(1, 1 + offset);
 
-                if (Math.Abs(x2 - x1) < 1e-9)
+                if (x2 <= x1 || y2 <= y1)
                     continue;
 
                 Line line = new Line(
@@ -367,8 +426,7 @@ namespace FlowPath
             foreach (ObjectId id in definition)
             {
                 Entity entity =
-                    tr.GetObject(id, OpenMode.ForRead)
-                    as Entity;
+                    tr.GetObject(id, OpenMode.ForRead) as Entity;
 
                 if (entity == null ||
                     entity is AttributeDefinition ||
@@ -378,7 +436,6 @@ namespace FlowPath
                 try
                 {
                     Extents3d local = entity.GeometricExtents;
-
                     local.TransformBy(block.BlockTransform);
 
                     if (!found)
@@ -402,110 +459,112 @@ namespace FlowPath
 
             return result;
         }
-public static bool RequiresText(string state)
-{
-    return state == "P" ||
-           state == "V" ||
-           state == "VI" ||
-           state == "SO" ||
-           state == "SC" ||
-           state == "ST";
-}
 
-private static void AddAttributeDefinition(
-    Transaction tr,
-    BlockTableRecord definition)
-{
-    AttributeDefinition attribute = new AttributeDefinition();
+        public static bool RequiresText(string state)
+        {
+            state = NormalizeState(state);
 
-    attribute.SetDatabaseDefaults();
-    attribute.Tag = "FP_TEXT";
-    attribute.Prompt = "Flow Path text";
-    attribute.TextString = "";
-    attribute.Position = new Point3d(0, 1.15, 0);
-    attribute.Height = 0.15;
-    attribute.Layer = FlowPathColours.VIOLET_LAYER;
-    attribute.ColorIndex = 256;
-    attribute.Transparency = new Transparency(255);
-    attribute.Invisible = false;
-    attribute.Constant = false;
-    attribute.Verifiable = false;
-    attribute.LockPositionInBlock = false;
+            return state == "P" ||
+                   state == "V" ||
+                   state == "VI" ||
+                   state == "SO" ||
+                   state == "SC" ||
+                   state == "ST";
+        }
 
-    definition.AppendEntity(attribute);
-    tr.AddNewlyCreatedDBObject(attribute, true);
-}
+        private static void AddAttributeDefinition(
+            Transaction tr,
+            BlockTableRecord definition)
+        {
+            AttributeDefinition attribute =
+                new AttributeDefinition();
 
-private static void AddAttributeReference(
-    Transaction tr,
-    BlockReference reference,
-    string state)
-{
-    if (!RequiresText(state))
-        return;
+            attribute.SetDatabaseDefaults();
+            attribute.Tag = "FP_TEXT";
+            attribute.Prompt = "Flow Path text";
+            attribute.TextString = "";
+            attribute.Position = new Point3d(0, 1.15, 0);
+            attribute.Height = 0.15;
+            attribute.Layer = FlowPathColours.VIOLET_LAYER;
+            attribute.ColorIndex = 256;
+            attribute.Transparency = new Transparency(255);
+            attribute.Invisible = false;
+            attribute.Constant = false;
+            attribute.Verifiable = false;
+            attribute.LockPositionInBlock = false;
 
-    BlockTableRecord definition =
-        (BlockTableRecord)tr.GetObject(
-            reference.BlockTableRecord,
-            OpenMode.ForRead);
+            definition.AppendEntity(attribute);
+            tr.AddNewlyCreatedDBObject(attribute, true);
+        }
 
-    foreach (ObjectId id in definition)
-    {
-        AttributeDefinition attribute_definition =
-            tr.GetObject(id, OpenMode.ForRead)
-            as AttributeDefinition;
+        private static void AddAttributeReference(
+            Transaction tr,
+            BlockReference reference,
+            string state)
+        {
+            if (!RequiresText(state))
+                return;
 
-        if (attribute_definition == null ||
-            attribute_definition.Constant ||
-            attribute_definition.Tag != "FP_TEXT")
-            continue;
+            BlockTableRecord definition =
+                (BlockTableRecord)tr.GetObject(
+                    reference.BlockTableRecord,
+                    OpenMode.ForRead);
 
-        AttributeReference attribute =
-            new AttributeReference();
+            foreach (ObjectId id in definition)
+            {
+                AttributeDefinition attribute_definition =
+                    tr.GetObject(id, OpenMode.ForRead)
+                    as AttributeDefinition;
 
-        attribute.SetAttributeFromBlock(
-            attribute_definition,
-            reference.BlockTransform);
+                if (attribute_definition == null ||
+                    attribute_definition.Constant ||
+                    attribute_definition.Tag != "FP_TEXT")
+                    continue;
 
-        attribute.TextString = "";
+                AttributeReference attribute =
+                    new AttributeReference();
 
-        reference.AttributeCollection.AppendAttribute(
-            attribute);
+                attribute.SetAttributeFromBlock(
+                    attribute_definition,
+                    reference.BlockTransform);
 
-        tr.AddNewlyCreatedDBObject(attribute, true);
-    }
-}
+                attribute.TextString = "";
 
-public static void UpdateAttribute(
-    Transaction tr,
-    ObjectId highlight_id,
-    string text,
-    Point3d position)
-{
-    BlockReference reference =
-        (BlockReference)tr.GetObject(
-            highlight_id,
-            OpenMode.ForRead);
+                reference.AttributeCollection.AppendAttribute(
+                    attribute);
 
-    foreach (ObjectId id in reference.AttributeCollection)
-    {
-        AttributeReference attribute =
-            (AttributeReference)tr.GetObject(
-                id,
-                OpenMode.ForWrite);
+                tr.AddNewlyCreatedDBObject(attribute, true);
+            }
+        }
 
-        if (attribute.Tag != "FP_TEXT")
-            continue;
+        public static void UpdateAttribute(
+            Transaction tr,
+            ObjectId highlight_id,
+            string text,
+            Point3d position)
+        {
+            BlockReference reference =
+                (BlockReference)tr.GetObject(
+                    highlight_id, OpenMode.ForRead);
 
-        attribute.TextString = text;
-        attribute.Position = position;
-        attribute.Invisible = false;
+            foreach (ObjectId id in reference.AttributeCollection)
+            {
+                AttributeReference attribute =
+                    (AttributeReference)tr.GetObject(
+                        id, OpenMode.ForWrite);
 
-        return;
-    }
+                if (attribute.Tag != "FP_TEXT")
+                    continue;
 
-    throw new InvalidOperationException(
-        "FP_TEXT attribute not found.");
-}
+                attribute.TextString = text;
+                attribute.Position = position;
+                attribute.Invisible = false;
+
+                return;
+            }
+
+            throw new InvalidOperationException(
+                "FP_TEXT attribute not found.");
+        }
     }
 }
