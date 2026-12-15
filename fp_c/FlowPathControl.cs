@@ -1,3 +1,4 @@
+using Autodesk.AutoCAD.ApplicationServices;
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -23,9 +24,90 @@ namespace FlowPath
         public FlowPathControl()
         {
             Dock = DockStyle.Fill;
-            list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-                WrapContents = false, AutoScroll = true, Padding = new Padding(5) };
+            list = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = true,
+                Padding = new Padding(5)
+            };
             Controls.Add(list);
+            TableLayoutPanel command_bar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                ColumnCount = 2,
+                RowCount = 2,
+                Height = 76
+            };
+
+            command_bar.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Percent, 50));
+
+            command_bar.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Percent, 50));
+
+            command_bar.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            command_bar.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            Button btn_fp = new Button
+            {
+                Text = "Mark Instrument",
+                Dock = DockStyle.Fill
+            };
+
+            Button btn_fpc = new Button
+            {
+                Text = "Continuous Line",
+                Dock = DockStyle.Fill
+            };
+
+            Button btn_fpi = new Button
+            {
+                Text = "Intermittent Line",
+                Dock = DockStyle.Fill
+            };
+
+            Button btn_pfp = new Button
+            {
+                Text = "Print pdf",
+                Dock = DockStyle.Fill
+            };
+            ToolTip command_tooltips = new ToolTip();
+
+            command_tooltips.AutoPopDelay = 10000;
+            command_tooltips.InitialDelay = 500;
+            command_tooltips.ReshowDelay = 100;
+
+            command_tooltips.SetToolTip(
+                btn_fp,
+                "Mark instrument highlights. Command: FP");
+
+            command_tooltips.SetToolTip(
+                btn_fpc,
+                "Draw continuous Flow Path lines. Command: FPC");
+
+            command_tooltips.SetToolTip(
+                btn_fpi,
+                "Draw intermittent Flow Path lines. Command: FPI");
+
+            command_tooltips.SetToolTip(
+                btn_pfp,
+                "Print Flow Path to PDF. Command: PFP");
+            btn_fp.Click += (s, e) => RunAutoCadCommand("FP");
+            btn_fpc.Click += (s, e) => RunAutoCadCommand("FPC");
+            btn_fpi.Click += (s, e) => RunAutoCadCommand("FPI");
+            btn_pfp.Click += (s, e) => RunAutoCadCommand("PFP");
+
+            command_bar.Controls.Add(btn_fp, 0, 0);
+            command_bar.Controls.Add(btn_fpc, 1, 0);
+            command_bar.Controls.Add(btn_fpi, 1, 1);
+            command_bar.Controls.Add(btn_pfp, 0, 1);
+
+            Controls.Add(command_bar);
             for (int i = 0; i < entries.GetLength(0); i++) AddEntry(entries[i, 0], entries[i, 1]);
             list.SizeChanged += (s, e) => ResizeRows();
             ResizeRows();
@@ -33,20 +115,38 @@ namespace FlowPath
         private void AddEntry(string code, string description)
         {
             Panel row = new Panel { Width = 265, Height = 54, Margin = new Padding(0, 0, 0, 3) };
-            RadioButton radio = new RadioButton { Location = new Point(2, 16), Size = new Size(22, 24),
-                AccessibleName = code + ": " + description };
+            RadioButton radio = new RadioButton
+            {
+                Location = new Point(2, 16),
+                Size = new Size(22, 24),
+                AccessibleName = code + ": " + description
+            };
             Panel icon = new Panel { Location = new Point(27, 10), Size = new Size(36, 34), Cursor = Cursors.Hand };
             icon.Paint += (s, e) => DrawIcon(e.Graphics, icon.ClientRectangle, code);
             icon.Click += (s, e) => radio.Checked = true;
-            Label name = new Label { Text = code, Location = new Point(69, 6), Size = new Size(39, 35),
-                Font = new Font(Font.FontFamily, 12, FontStyle.Bold), Cursor = Cursors.Hand };
-            Label detail = new Label { Text = description, Location = new Point(110, 6), Size = new Size(150, 44),
-                AutoEllipsis = true, Cursor = Cursors.Hand };
+            Label name = new Label
+            {
+                Text = code,
+                Location = new Point(69, 6),
+                Size = new Size(39, 35),
+                Font = new Font(Font.FontFamily, 12, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            Label detail = new Label
+            {
+                Text = description,
+                Location = new Point(110, 6),
+                Size = new Size(150, 44),
+                AutoEllipsis = true,
+                Cursor = Cursors.Hand
+            };
             name.Click += (s, e) => radio.Checked = true;
             detail.Click += (s, e) => radio.Checked = true;
-            radio.CheckedChanged += (s, e) => {
+            radio.CheckedChanged += (s, e) =>
+            {
                 if (!radio.Checked) return;
-                foreach (Control item in list.Controls) {
+                foreach (Control item in list.Controls)
+                {
                     RadioButton other = (RadioButton)item.Controls[0];
                     if (other != radio) other.Checked = false;
                 }
@@ -64,7 +164,8 @@ namespace FlowPath
         private void ResizeRows()
         {
             int width = Math.Max(265, list.ClientSize.Width - 30);
-            foreach (Control row in list.Controls) {
+            foreach (Control row in list.Controls)
+            {
                 row.Width = width;
                 row.Controls[3].Width = Math.Max(120, width - 116);
             }
@@ -83,15 +184,30 @@ namespace FlowPath
             bool split = code == "P" || code == "ST";
             bool hatched = code == "I" || code == "V" || code == "VI" || code == "MI";
             using (Brush b = new SolidBrush(Color.FromArgb(65, fill))) g.FillRectangle(b, box);
-            if (split) {
+            if (split)
+            {
                 Rectangle right = new Rectangle(box.X + box.Width / 2, box.Y, box.Width - box.Width / 2, box.Height);
                 using (Brush b = new SolidBrush(Color.FromArgb(100, orange))) g.FillRectangle(b, right);
             }
-            if (hatched) {
+            if (hatched)
+            {
                 using (Brush b = new HatchBrush(HatchStyle.ForwardDiagonal, Color.FromArgb(150, fill), Color.Transparent))
                     g.FillRectangle(b, box);
             }
             using (Pen p = new Pen(fill, 1.4f)) g.DrawRectangle(p, box);
+        }
+        private static void RunAutoCadCommand(string command)
+        {
+            Document doc = Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument;
+
+            if (doc == null)
+                return;
+
+            doc.SendStringToExecute(
+                "\x03\x03_" + command + " ",
+                true,
+                false,
+                false);
         }
     }
 }

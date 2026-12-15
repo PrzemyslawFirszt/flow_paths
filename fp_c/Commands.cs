@@ -1,6 +1,7 @@
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
 using System;
@@ -32,8 +33,8 @@ namespace FlowPath
                     PaletteSetStyles.ShowCloseButton |
                     PaletteSetStyles.ShowPropertiesMenu;
 
-                palette.MinimumSize = new Size(300, 420);
-                palette.Size = new Size(410, 650);
+                palette.MinimumSize = new Size(400, 600);
+                palette.Size = new Size(480, 1000);
                 palette.Add("Legend", control);
             }
 
@@ -146,7 +147,7 @@ namespace FlowPath
                 catch (System.Exception ex)
                 {
                     editor.WriteMessage(
-                        "\nFlow Path: " + ex.Message);
+                        "\nFlow Path error:\n" + ex.ToString());
                 }
             }
         }
