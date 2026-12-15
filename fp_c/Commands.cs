@@ -37,7 +37,7 @@ namespace FlowPath
         [CommandMethod("FPSETUP")]
         public void Setup()
         {
-            LayerManager.CreateLayers();
+            ShowPalette();
         }
 
         [CommandMethod("FPPALETTE")]
@@ -45,7 +45,7 @@ namespace FlowPath
         {
             if (palette == null)
             {
-                palette = new PaletteSet("Flow Path");
+                palette = new PaletteSet("Flow Path", new Guid("7B9E6D42-5A81-4F3C-9D27-6B8A1E4C502F"));
                 control = new FlowPathControl();
 
                 palette.Style =
