@@ -103,9 +103,9 @@ namespace FlowPath
             btn_pfp.Click += (s, e) => RunAutoCadCommand("PFP");
 
             command_bar.Controls.Add(btn_fp, 0, 0);
-            command_bar.Controls.Add(btn_fpc, 1, 0);
+            command_bar.Controls.Add(btn_fpc, 0, 1);
             command_bar.Controls.Add(btn_fpi, 1, 1);
-            command_bar.Controls.Add(btn_pfp, 0, 1);
+            command_bar.Controls.Add(btn_pfp, 1, 0);
 
             Controls.Add(command_bar);
             for (int i = 0; i < entries.GetLength(0); i++) AddEntry(entries[i, 0], entries[i, 1]);

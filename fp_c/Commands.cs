@@ -9,10 +9,30 @@ using System.Drawing;
 
 namespace FlowPath
 {
-    public class Commands
+    public class Commands : IExtensionApplication
     {
         private static PaletteSet palette;
         private static FlowPathControl control;
+        public void Initialize()
+        {
+            try
+            {
+                LayerManager.CreateLayers();
+                ShowPalette();
+            }
+            catch (System.Exception ex)
+            {
+                var doc = Application.DocumentManager.MdiActiveDocument;
+
+                if (doc != null)
+                    doc.Editor.WriteMessage(
+                        "\nFlow Path initialization failed: " + ex.Message);
+            }
+        }
+
+        public void Terminate()
+        {
+        }
 
         [CommandMethod("FPSETUP")]
         public void Setup()
@@ -33,8 +53,8 @@ namespace FlowPath
                     PaletteSetStyles.ShowCloseButton |
                     PaletteSetStyles.ShowPropertiesMenu;
 
-                palette.MinimumSize = new Size(400, 600);
-                palette.Size = new Size(480, 1000);
+                palette.MinimumSize = new Size(350, 400);
+                palette.Size = new Size(500, 1100);
                 palette.Add("Legend", control);
             }
 
