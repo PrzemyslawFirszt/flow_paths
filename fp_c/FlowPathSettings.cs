@@ -13,7 +13,7 @@ namespace FlowPath
 
         // Height of the Flow Path text (P, V, VI, SO, SC, ST) set in the
         // palette. 0 = automatic (scaled with the instrument).
-        public static double FlowPathTextHeight { get; set; } = 0;
+        public static double FlowPathTextHeight { get; set; } = 4;
 
         public static string PdfFolder { get; set; } = @"C:\DSG\PDFS";
     }
