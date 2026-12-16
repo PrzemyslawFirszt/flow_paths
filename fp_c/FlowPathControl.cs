@@ -15,6 +15,9 @@ namespace FlowPath
         private readonly List<Label> details = new List<Label>();
         private TextBox sequence_box;
         private TextBox step_box;
+        private NumericUpDown text_size_box;
+        private CheckBox line_width_box;
+        private bool syncing;
 
         private const int ROW_MIN_WIDTH = 265;
         private const int ROW_HEIGHT = 54;
@@ -162,6 +165,8 @@ namespace FlowPath
 
             Controls.Add(command_bar);
 
+            Controls.Add(CreateBottomPanel());
+
             // Sequence and Step inputs sit above the buttons.
             Controls.Add(CreateStepPanel());
 
@@ -223,11 +228,119 @@ namespace FlowPath
             return panel;
         }
 
+        // Text size setting and line width display switch.
+        private TableLayoutPanel CreateBottomPanel()
+        {
+            TableLayoutPanel panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                ColumnCount = 2,
+                RowCount = 2,
+                Height = 66,
+                Padding = new Padding(5, 4, 5, 4)
+            };
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Absolute, 70));
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Percent, 100));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            text_size_box = new NumericUpDown
+            {
+                Dock = DockStyle.Left,
+                Width = 80,
+                DecimalPlaces = 1,
+                Increment = 0.5m,
+                Minimum = 0.5m,
+                Maximum = 1000m,
+                Value = (decimal)FlowPathSettings.TextHeight
+            };
+
+            text_size_box.ValueChanged += (s, e) =>
+                FlowPathSettings.TextHeight =
+                    (double)text_size_box.Value;
+
+            line_width_box = new CheckBox
+            {
+                Text = "Show line width",
+                Dock = DockStyle.Fill,
+                AutoSize = false
+            };
+
+            SyncLineWidth();
+
+            line_width_box.CheckedChanged += (s, e) =>
+            {
+                if (!syncing)
+                    SetLineWidthDisplay(line_width_box.Checked);
+            };
+
+            panel.Controls.Add(CreateStepLabel("Text size"), 0, 0);
+            panel.Controls.Add(text_size_box, 1, 0);
+            panel.Controls.Add(line_width_box, 0, 1);
+            panel.SetColumnSpan(line_width_box, 2);
+
+            command_tooltips.SetToolTip(
+                text_size_box,
+                "Height of the Sequence / Step text");
+
+            command_tooltips.SetToolTip(
+                line_width_box,
+                "Show or hide line widths in AutoCAD (LWDISPLAY)");
+
+            return panel;
+        }
+
+        // Matches the check box to the LWDISPLAY system variable.
+        public void SyncLineWidth()
+        {
+            syncing = true;
+
+            try
+            {
+                line_width_box.Checked =
+                    Convert.ToInt32(
+                        Autodesk.AutoCAD.ApplicationServices.Application
+                            .GetSystemVariable("LWDISPLAY")) != 0;
+            }
+            finally
+            {
+                syncing = false;
+            }
+        }
+
+        private static void SetLineWidthDisplay(bool show)
+        {
+            Document doc =
+                Autodesk.AutoCAD.ApplicationServices.Application
+                    .DocumentManager.MdiActiveDocument;
+
+            if (doc == null)
+                return;
+
+            doc.SendStringToExecute(
+                "\x03\x03LWDISPLAY " + (show ? "1" : "0") + " ",
+                true, false, false);
+        }
+
         // Shows the current Sequence and Step settings.
         public void RefreshHeader()
         {
             sequence_box.Text = FlowPathSettings.Sequence;
             step_box.Text = FlowPathSettings.Step;
+
+            decimal height = (decimal)FlowPathSettings.TextHeight;
+
+            if (height >= text_size_box.Minimum &&
+                height <= text_size_box.Maximum)
+                text_size_box.Value = height;
         }
 
         private static Label CreateStepLabel(string text)

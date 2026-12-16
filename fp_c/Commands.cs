@@ -23,7 +23,13 @@ namespace FlowPath
                     (s, e) => EnsureLayersSafe(e.Document);
 
                 Application.DocumentManager.DocumentBecameCurrent +=
-                    (s, e) => LoadHeader(e.Document);
+                    (s, e) =>
+                    {
+                        LoadHeader(e.Document);
+
+                        if (control != null)
+                            control.SyncLineWidth();
+                    };
 
                 ShowPalette();
                 LoadHeader(Application.DocumentManager.MdiActiveDocument);
