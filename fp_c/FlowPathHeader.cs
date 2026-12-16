@@ -23,11 +23,8 @@ namespace FlowPath
         private const string SEQUENCE_LABEL = "SEQUENCE: ";
         private const string STEP_LABEL = "STEP: ";
 
-        // Text height, in drawing units (set in the palette).
-        private static double TextHeight
-        {
-            get { return FlowPathSettings.TextHeight; }
-        }
+        // Fixed text height, in drawing units.
+        private const double TEXT_HEIGHT = 9;
 
         // Distance of the box top left from the paper top left.
         private const double PAPER_OFFSET = 10;
@@ -205,9 +202,6 @@ namespace FlowPath
                     (AttributeReference)tr.GetObject(
                         id, OpenMode.ForRead);
 
-                // Tag order does not matter; both share one height.
-                FlowPathSettings.TextHeight = attribute.Height;
-
                 if (attribute.Tag == SEQUENCE_TAG)
                 {
                     FlowPathSettings.Sequence =
@@ -301,14 +295,14 @@ namespace FlowPath
             foreach (ObjectId id in old)
                 tr.GetObject(id, OpenMode.ForWrite).Erase();
 
-            double inset = TextHeight * INSET_RATIO;
+            double inset = TEXT_HEIGHT * INSET_RATIO;
 
             double text_width = Math.Max(
                 MeasureWidth(tr, definition, sequence_text),
                 MeasureWidth(tr, definition, step_text));
 
             double width = text_width + 2 * inset;
-            double height = TextHeight * BOX_HEIGHT_RATIO;
+            double height = TEXT_HEIGHT * BOX_HEIGHT_RATIO;
 
             FlowPathHatch.AddFill(
                 tr, definition,
@@ -343,7 +337,7 @@ namespace FlowPath
                 "Sequence",
                 sequence_text,
                 inset,
-                -TextHeight * LINE1_CENTRE);
+                -TEXT_HEIGHT * LINE1_CENTRE);
 
             AddAttributeDefinition(
                 tr, definition,
@@ -351,7 +345,7 @@ namespace FlowPath
                 "Step",
                 step_text,
                 inset,
-                -TextHeight * LINE2_CENTRE);
+                -TEXT_HEIGHT * LINE2_CENTRE);
         }
 
         // Width of the text at the fixed height, measured with a
@@ -365,7 +359,7 @@ namespace FlowPath
 
             probe.SetDatabaseDefaults();
             probe.TextString = text;
-            probe.Height = TextHeight;
+            probe.Height = TEXT_HEIGHT;
             probe.Position = Point3d.Origin;
 
             definition.AppendEntity(probe);
@@ -396,8 +390,8 @@ namespace FlowPath
             attribute.Prompt = prompt;
             attribute.TextString = text;
             attribute.Position =
-                new Point3d(x, centre_y - TextHeight / 2, 0);
-            attribute.Height = TextHeight;
+                new Point3d(x, centre_y - TEXT_HEIGHT / 2, 0);
+            attribute.Height = TEXT_HEIGHT;
             attribute.Invisible = false;
             attribute.Constant = false;
             attribute.Verifiable = false;

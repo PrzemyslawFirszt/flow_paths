@@ -258,13 +258,13 @@ namespace FlowPath
                 Width = 80,
                 DecimalPlaces = 1,
                 Increment = 0.5m,
-                Minimum = 0.5m,
+                Minimum = 0m,
                 Maximum = 1000m,
-                Value = (decimal)FlowPathSettings.TextHeight
+                Value = (decimal)FlowPathSettings.FlowPathTextHeight
             };
 
             text_size_box.ValueChanged += (s, e) =>
-                FlowPathSettings.TextHeight =
+                FlowPathSettings.FlowPathTextHeight =
                     (double)text_size_box.Value;
 
             line_width_box = new CheckBox
@@ -282,14 +282,14 @@ namespace FlowPath
                     SetLineWidthDisplay(line_width_box.Checked);
             };
 
-            panel.Controls.Add(CreateStepLabel("Text size"), 0, 0);
+            panel.Controls.Add(CreateStepLabel("FP text"), 0, 0);
             panel.Controls.Add(text_size_box, 1, 0);
             panel.Controls.Add(line_width_box, 0, 1);
             panel.SetColumnSpan(line_width_box, 2);
 
             command_tooltips.SetToolTip(
                 text_size_box,
-                "Height of the Sequence / Step text");
+                "Height of the Flow Path text (P, V, VI, SO, SC, ST). 0 = automatic");
 
             command_tooltips.SetToolTip(
                 line_width_box,
@@ -335,12 +335,6 @@ namespace FlowPath
         {
             sequence_box.Text = FlowPathSettings.Sequence;
             step_box.Text = FlowPathSettings.Step;
-
-            decimal height = (decimal)FlowPathSettings.TextHeight;
-
-            if (height >= text_size_box.Minimum &&
-                height <= text_size_box.Maximum)
-                text_size_box.Value = height;
         }
 
         private static Label CreateStepLabel(string text)

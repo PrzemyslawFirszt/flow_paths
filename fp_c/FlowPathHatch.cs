@@ -482,6 +482,10 @@ namespace FlowPath
                     continue;
 
                 attribute.TextString = text;
+
+                if (FlowPathSettings.FlowPathTextHeight > 0)
+                    attribute.Height = FlowPathSettings.FlowPathTextHeight;
+
                 attribute.Position = position;
                 attribute.Invisible = false;
 
