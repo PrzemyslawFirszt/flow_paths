@@ -81,8 +81,26 @@ namespace FlowPath
             palette.Visible = true;
         }
 
-        // Other Flow Path commands (FPC, FPI, PFP) are defined in the
-        // LISP files and are launched from the palette buttons.
+        [CommandMethod("FPC")]
+        public static void ContinuousLine()
+        {
+            FlowPathLines.CopyToLayer(
+                FlowPathColours.LINES_CONT_LAYER, false);
+        }
+
+        [CommandMethod("FPI")]
+        public static void IntermittentLine()
+        {
+            FlowPathLines.CopyToLayer(
+                FlowPathColours.LINES_INTER_LAYER, true);
+        }
+
+        [CommandMethod("PFP")]
+        public static void PrintPdf()
+        {
+            FlowPathPlot.PrintPdf();
+        }
+
         [CommandMethod("FP")]
         public static void ApplyFlowPath()
         {

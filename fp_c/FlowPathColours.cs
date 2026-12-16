@@ -10,6 +10,13 @@ namespace FlowPath
         public const string MAGENTA_LAYER = "FP_MAGENTA";
         public const string DARK_GREEN_LAYER = "FP_DARK_GREEN";
 
+        public const string LINES_CONT_LAYER = "FP_LINES_CONT";
+        public const string LINES_INTER_LAYER = "FP_LINES_INTER";
+
+        public const byte LINES_R = 0;
+        public const byte LINES_G = 0;
+        public const byte LINES_B = 255;
+
         public const byte GREEN_R = 0;
         public const byte GREEN_G = 255;
         public const byte GREEN_B = 0;

@@ -13,19 +13,22 @@ namespace FlowPath
             public readonly byte Green;
             public readonly byte Blue;
             public readonly byte TransparencyPercent;
+            public readonly LineWeight LineWeight;
 
             public LayerSpec(
                 string name,
                 byte red,
                 byte green,
                 byte blue,
-                byte transparency_percent)
+                byte transparency_percent,
+                LineWeight line_weight = LineWeight.ByLineWeightDefault)
             {
                 Name = name;
                 Red = red;
                 Green = green;
                 Blue = blue;
                 TransparencyPercent = transparency_percent;
+                LineWeight = line_weight;
             }
         }
 
@@ -71,7 +74,21 @@ namespace FlowPath
                 FlowPathColours.VIOLET_LAYER,
                 FlowPathColours.VIOLET_R,
                 FlowPathColours.VIOLET_G,
-                FlowPathColours.VIOLET_B, 0)
+                FlowPathColours.VIOLET_B, 0),
+
+            new LayerSpec(
+                FlowPathColours.LINES_CONT_LAYER,
+                FlowPathColours.LINES_R,
+                FlowPathColours.LINES_G,
+                FlowPathColours.LINES_B, 60,
+                LineWeight.LineWeight158),
+
+            new LayerSpec(
+                FlowPathColours.LINES_INTER_LAYER,
+                FlowPathColours.LINES_R,
+                FlowPathColours.LINES_G,
+                FlowPathColours.LINES_B, 60,
+                LineWeight.LineWeight158)
         };
 
         // Creates any missing Flow Path layers in the active document.
@@ -142,6 +159,8 @@ namespace FlowPath
             byte alpha =
                 (byte)(255 -
                     ((255 * spec.TransparencyPercent) / 100));
+
+            layer.LineWeight = spec.LineWeight;
 
             layer.Transparency =
                 new Transparency(alpha);
