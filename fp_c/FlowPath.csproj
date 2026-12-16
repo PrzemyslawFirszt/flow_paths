@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <AcadPath Condition="'$(AcadPath)' == ''">C:\Program Files\Autodesk\AutoCAD 2024</AcadPath>
     <TargetFramework>net48</TargetFramework>
     <OutputType>Library</OutputType>
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -9,15 +10,18 @@
 
   <ItemGroup>
     <Reference Include="AcCoreMgd">
-      <HintPath>C:\Program Files\Autodesk\AutoCAD 2024\AcCoreMgd.dll</HintPath>
+      <HintPath>$(AcadPath)\AcCoreMgd.dll</HintPath>
+      <Private>false</Private>
     </Reference>
 
     <Reference Include="AcDbMgd">
-      <HintPath>C:\Program Files\Autodesk\AutoCAD 2024\AcDbMgd.dll</HintPath>
+      <HintPath>$(AcadPath)\AcDbMgd.dll</HintPath>
+      <Private>false</Private>
     </Reference>
 
     <Reference Include="AcMgd">
-      <HintPath>C:\Program Files\Autodesk\AutoCAD 2024\AcMgd.dll</HintPath>
+      <HintPath>$(AcadPath)\AcMgd.dll</HintPath>
+      <Private>false</Private>
     </Reference>
   </ItemGroup>
 

@@ -1,7 +1,6 @@
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
-using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
 using System;
@@ -18,7 +17,16 @@ namespace FlowPath
             try
             {
                 LayerManager.CreateLayers();
+
+                // Drawings opened or created later need the layers too.
+                Application.DocumentManager.DocumentCreated +=
+                    (s, e) => EnsureLayersSafe(e.Document);
+
+                Application.DocumentManager.DocumentBecameCurrent +=
+                    (s, e) => LoadHeader(e.Document);
+
                 ShowPalette();
+                LoadHeader(Application.DocumentManager.MdiActiveDocument);
             }
             catch (System.Exception ex)
             {
@@ -30,18 +38,51 @@ namespace FlowPath
             }
         }
 
+        // Loads Sequence and Step from the drawing, if it has them.
+        private static void LoadHeader(Document doc)
+        {
+            try
+            {
+                if (FlowPathHeader.LoadFromDrawing(doc) &&
+                    control != null)
+                    control.RefreshHeader();
+            }
+            catch (System.Exception ex)
+            {
+                if (doc != null)
+                    doc.Editor.WriteMessage(
+                        "\nFlow Path header load failed: " + ex.Message);
+            }
+        }
+
+        private static void EnsureLayersSafe(Document doc)
+        {
+            try
+            {
+                if (doc != null)
+                    LayerManager.EnsureLayers(doc);
+            }
+            catch (System.Exception ex)
+            {
+                if (doc != null)
+                    doc.Editor.WriteMessage(
+                        "\nFlow Path layer setup failed: " + ex.Message);
+            }
+        }
+
         public void Terminate()
         {
         }
 
+        // Alias of FPPALETTE.
         [CommandMethod("FPSETUP")]
-        public void Setup()
+        public static void Setup()
         {
             ShowPalette();
         }
 
         [CommandMethod("FPPALETTE")]
-        public void ShowPalette()
+        public static void ShowPalette()
         {
             if (palette == null)
             {
@@ -61,8 +102,40 @@ namespace FlowPath
             palette.Visible = true;
         }
 
+        [CommandMethod("FPC")]
+        public static void ContinuousLine()
+        {
+            FlowPathLines.CopyToLayer(
+                FlowPathColours.LINES_CONT_LAYER, false);
+        }
+
+        [CommandMethod("FPI")]
+        public static void IntermittentLine()
+        {
+            FlowPathLines.CopyToLayer(
+                FlowPathColours.LINES_INTER_LAYER, true);
+        }
+
+        [CommandMethod("FPHEADER")]
+        public static void PlaceHeader()
+        {
+            FlowPathHeader.Place();
+        }
+
+        [CommandMethod("FPSAVE")]
+        public static void SaveWithSequenceStep()
+        {
+            FlowPathSave.SaveWithSequenceStep();
+        }
+
+        [CommandMethod("PFP")]
+        public static void PrintPdf()
+        {
+            FlowPathPlot.PrintPdf();
+        }
+
         [CommandMethod("FP")]
-        public void ApplyFlowPath()
+        public static void ApplyFlowPath()
         {
             Document doc = Application.DocumentManager.MdiActiveDocument;
 
@@ -70,6 +143,9 @@ namespace FlowPath
                 return;
 
             Editor editor = doc.Editor;
+
+            // Layers are created per drawing; make sure this one has them.
+            LayerManager.EnsureLayers(doc);
 
             while (true)
             {
@@ -101,11 +177,11 @@ namespace FlowPath
 
                         BlockTableRecord definition =
                             (BlockTableRecord)tr.GetObject(
-                                block.DynamicBlockTableRecord,
+                                block.DynamicBlockTableRecord, // True name of dynamic blocks.
                                 OpenMode.ForRead);
 
                         if (!definition.Name.StartsWith(
-                            "PDV_INS",
+                            FlowPathNames.INSTRUMENT_BLOCK_PREFIX,
                             StringComparison.OrdinalIgnoreCase))
                         {
                             editor.WriteMessage(

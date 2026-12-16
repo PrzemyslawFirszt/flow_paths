@@ -18,13 +18,13 @@ namespace FlowPath
 
             double x1 = extents.MinPoint.X;
             double y1 = extents.MinPoint.Y;
+            // Instruments are assumed square: the highlight is scaled
+            // by the block width in both directions.
             double side = extents.MaxPoint.X - x1;
 
             if (side <= 1e-9)
                 throw new InvalidOperationException(
                     "Instrument geometry has zero width.");
-
-            state = NormalizeState(state);
 
             ObjectId definition_id = GetOrCreateDefinition(
                 tr, db, state);
@@ -40,7 +40,7 @@ namespace FlowPath
             reference.ScaleFactors = new Scale3d(
                 side, side, 1.0);
 
-            reference.Layer = "0";
+            reference.Layer = FlowPathNames.DEFAULT_LAYER;
 
             space.AppendEntity(reference);
             tr.AddNewlyCreatedDBObject(reference, true);
@@ -57,23 +57,12 @@ namespace FlowPath
             return reference.ObjectId;
         }
 
-        private static string NormalizeState(string state)
-        {
-            switch (state)
-            {
-                case "OPENED": return "O";
-                case "CLOSED": return "C";
-                case "MONITOR": return "M";
-                default: return state;
-            }
-        }
-
         private static ObjectId GetOrCreateDefinition(
             Transaction tr,
             Database db,
             string state)
         {
-            string block_name = "FP_" + state;
+            string block_name = FlowPathNames.HIGHLIGHT_BLOCK_PREFIX + state;
 
             BlockTable block_table =
                 (BlockTable)tr.GetObject(
@@ -147,7 +136,7 @@ namespace FlowPath
                     as AttributeDefinition;
 
                 if (attribute != null &&
-                    attribute.Tag == "FP_TEXT")
+                    attribute.Tag == FlowPathNames.TEXT_ATTRIBUTE_TAG)
                     return true;
             }
 
@@ -159,67 +148,9 @@ namespace FlowPath
             BlockTableRecord definition,
             string state)
         {
-            string fill_layer;
-            string outline_layer;
-            bool striped = false;
-            bool split = false;
+            FlowPathState info = FlowPathStates.Find(state);
 
-            switch (state)
-            {
-                case "O":
-                case "SO":
-                    fill_layer = FlowPathColours.GREEN_LAYER;
-                    outline_layer = FlowPathColours.GREEN_LAYER;
-                    break;
-
-                case "C":
-                case "SC":
-                    fill_layer = FlowPathColours.ORANGE_LAYER;
-                    outline_layer = FlowPathColours.ORANGE_LAYER;
-                    break;
-
-                case "I":
-                    fill_layer = FlowPathColours.GREEN_LAYER;
-                    outline_layer = FlowPathColours.ORANGE_LAYER;
-                    striped = true;
-                    break;
-
-                case "P":
-                case "ST":
-                    fill_layer = FlowPathColours.GREEN_LAYER;
-                    outline_layer = FlowPathColours.GREEN_LAYER;
-                    split = true;
-                    break;
-
-                case "V":
-                    fill_layer = FlowPathColours.MAGENTA_LAYER;
-                    outline_layer = FlowPathColours.MAGENTA_LAYER;
-                    striped = true;
-                    break;
-
-                case "VI":
-                    fill_layer = FlowPathColours.MAGENTA_LAYER;
-                    outline_layer = FlowPathColours.DARK_GREEN_LAYER;
-                    striped = true;
-                    break;
-
-                case "M":
-                    fill_layer = FlowPathColours.CYAN_LAYER;
-                    outline_layer = FlowPathColours.CYAN_LAYER;
-                    break;
-
-                case "MI":
-                    fill_layer = FlowPathColours.CYAN_LAYER;
-                    outline_layer = FlowPathColours.CYAN_LAYER;
-                    striped = true;
-                    break;
-
-                default:
-                    throw new InvalidOperationException(
-                        "Unsupported state: " + state);
-            }
-
-            if (split)
+            if (info.Split)
             {
                 AddFill(tr, definition,
                     0, 0, 0.5, 1,
@@ -229,6 +160,8 @@ namespace FlowPath
                     0.5, 0, 0.5, 1,
                     FlowPathColours.ORANGE_LAYER);
 
+                // Fill and border layers are fixed here rather than taken from
+                // the state: each half has its own colour.
                 // Left outer border: green.
                 AddBorderSegment(tr, definition,
                     0, 0, 0, 1,
@@ -258,14 +191,14 @@ namespace FlowPath
             else
             {
                 AddFill(tr, definition,
-                    0, 0, 1, 1, fill_layer);
+                    0, 0, 1, 1, info.FillLayer);
 
-                if (striped)
+                if (info.Striped)
                     AddDiagonalLines(
-                        tr, definition, fill_layer);
+                        tr, definition, info.FillLayer);
 
                 AddOutline(
-                    tr, definition, outline_layer);
+                    tr, definition, info.OutlineLayer);
             }
         }
 
@@ -294,7 +227,7 @@ namespace FlowPath
             return boundary;
         }
 
-        private static void AddFill(
+        internal static ObjectId AddFill(
             Transaction tr,
             BlockTableRecord definition,
             double x,
@@ -331,6 +264,8 @@ namespace FlowPath
             hatch.EvaluateHatch(true);
 
             boundary.Erase();
+
+            return hatch.ObjectId;
         }
 
         private static void AddOutline(
@@ -343,7 +278,7 @@ namespace FlowPath
 
             outline.Layer = layer;
             outline.ColorIndex = 256;
-            outline.Transparency = new Transparency(255);
+            outline.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
             outline.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(outline);
@@ -359,17 +294,13 @@ namespace FlowPath
             double y2,
             string layer)
         {
-            Polyline border = new Polyline(2);
-
-            border.AddVertexAt(0,
-                new Point2d(x1, y1), 0, 0, 0);
-
-            border.AddVertexAt(1,
-                new Point2d(x2, y2), 0, 0, 0);
+            Line border = new Line(
+                new Point3d(x1, y1, 0),
+                new Point3d(x2, y2, 0));
 
             border.Layer = layer;
             border.ColorIndex = 256;
-            border.Transparency = new Transparency(255);
+            border.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
             border.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(border);
@@ -404,7 +335,7 @@ namespace FlowPath
 
                 line.Layer = layer;
                 line.ColorIndex = 256;
-                line.Transparency = new Transparency(255);
+                line.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
 
                 definition.AppendEntity(line);
                 tr.AddNewlyCreatedDBObject(line, true);
@@ -417,7 +348,7 @@ namespace FlowPath
         {
             BlockTableRecord definition =
                 (BlockTableRecord)tr.GetObject(
-                    block.BlockTableRecord,
+                    block.BlockTableRecord, // Anonymous record for dynamic blocks.
                     OpenMode.ForRead);
 
             Extents3d result = new Extents3d();
@@ -450,6 +381,7 @@ namespace FlowPath
                 }
                 catch (Autodesk.AutoCAD.Runtime.Exception)
                 {
+                    // Entities without extents (e.g. empty text) are ignored.
                 }
             }
 
@@ -462,14 +394,7 @@ namespace FlowPath
 
         public static bool RequiresText(string state)
         {
-            state = NormalizeState(state);
-
-            return state == "P" ||
-                   state == "V" ||
-                   state == "VI" ||
-                   state == "SO" ||
-                   state == "SC" ||
-                   state == "ST";
+            return FlowPathStates.Find(state).RequiresText;
         }
 
         private static void AddAttributeDefinition(
@@ -480,14 +405,14 @@ namespace FlowPath
                 new AttributeDefinition();
 
             attribute.SetDatabaseDefaults();
-            attribute.Tag = "FP_TEXT";
+            attribute.Tag = FlowPathNames.TEXT_ATTRIBUTE_TAG;
             attribute.Prompt = "Flow Path text";
             attribute.TextString = "";
             attribute.Position = new Point3d(0, 1.15, 0);
             attribute.Height = 0.15;
             attribute.Layer = FlowPathColours.VIOLET_LAYER;
             attribute.ColorIndex = 256;
-            attribute.Transparency = new Transparency(255);
+            attribute.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
             attribute.Invisible = false;
             attribute.Constant = false;
             attribute.Verifiable = false;
@@ -518,7 +443,7 @@ namespace FlowPath
 
                 if (attribute_definition == null ||
                     attribute_definition.Constant ||
-                    attribute_definition.Tag != "FP_TEXT")
+                    attribute_definition.Tag != FlowPathNames.TEXT_ATTRIBUTE_TAG)
                     continue;
 
                 AttributeReference attribute =
@@ -553,7 +478,7 @@ namespace FlowPath
                     (AttributeReference)tr.GetObject(
                         id, OpenMode.ForWrite);
 
-                if (attribute.Tag != "FP_TEXT")
+                if (attribute.Tag != FlowPathNames.TEXT_ATTRIBUTE_TAG)
                     continue;
 
                 attribute.TextString = text;

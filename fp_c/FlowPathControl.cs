@@ -1,5 +1,6 @@
 using Autodesk.AutoCAD.ApplicationServices;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -10,21 +11,17 @@ namespace FlowPath
     {
         private readonly FlowLayoutPanel list;
         private readonly ToolTip command_tooltips;
+        private readonly List<RadioButton> radios = new List<RadioButton>();
+        private readonly List<Label> details = new List<Label>();
+        private TextBox sequence_box;
+        private TextBox step_box;
 
-        private static readonly string[,] entries =
-        {
-            {"O", "Valve open / component on"},
-            {"C", "Valve closed / component off"},
-            {"I", "Open / on in intermittent path"},
-            {"P", "Open / close based on setpoint"},
-            {"V", "Control valve on main flow path"},
-            {"VI", "Control valve on intermittent path"},
-            {"M", "Instrument under monitoring"},
-            {"MI", "Monitoring on intermittent path"},
-            {"SO", "Sequential opening in a step"},
-            {"SC", "Sequential closing in a step"},
-            {"ST", "Sequential timer operation"}
-        };
+        private const int ROW_MIN_WIDTH = 265;
+        private const int ROW_HEIGHT = 54;
+        private const int ROW_WIDTH_MARGIN = 30;
+        private const int DETAIL_LEFT = 110;
+        private const int DETAIL_MIN_WIDTH = 120;
+        private const int DETAIL_RIGHT_MARGIN = 6;
 
         public FlowPathControl()
         {
@@ -45,8 +42,8 @@ namespace FlowPath
             {
                 Dock = DockStyle.Top,
                 ColumnCount = 2,
-                RowCount = 2,
-                Height = 76
+                RowCount = 4,
+                Height = 172
             };
 
             command_bar.ColumnStyles.Add(
@@ -56,10 +53,34 @@ namespace FlowPath
                 new ColumnStyle(SizeType.Percent, 50));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 50));
+                new RowStyle(SizeType.Absolute, 36));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 50));
+                new RowStyle(SizeType.Absolute, 64));
+
+            command_bar.RowStyles.Add(
+                new RowStyle(SizeType.Absolute, 36));
+
+            command_bar.RowStyles.Add(
+                new RowStyle(SizeType.Absolute, 36));
+
+            Button btn_save = new Button
+            {
+                Text = "Save As Sequence - Step",
+                Dock = DockStyle.Fill
+            };
+
+            btn_save.Click += (s, e) =>
+                RunAutoCadCommand("FPSAVE");
+
+            Button btn_header = new Button
+            {
+                Text = "Place Sequence / Step",
+                Dock = DockStyle.Fill
+            };
+
+            btn_header.Click += (s, e) =>
+                RunAutoCadCommand("FPHEADER");
 
             Button btn_fp = new Button
             {
@@ -97,10 +118,16 @@ namespace FlowPath
             btn_pfp.Click += (s, e) =>
                 RunAutoCadCommand("PFP");
 
-            command_bar.Controls.Add(btn_fp, 0, 0);
-            command_bar.Controls.Add(btn_fpc, 1, 0);
-            command_bar.Controls.Add(btn_fpi, 0, 1);
-            command_bar.Controls.Add(btn_pfp, 1, 1);
+            // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
+            // Row 2: lines. Row 3: Print PDF and Save.
+            command_bar.Controls.Add(btn_header, 0, 0);
+            command_bar.SetColumnSpan(btn_header, 2);
+            command_bar.Controls.Add(btn_fp, 0, 1);
+            command_bar.SetColumnSpan(btn_fp, 2);
+            command_bar.Controls.Add(btn_fpc, 0, 2);
+            command_bar.Controls.Add(btn_fpi, 1, 2);
+            command_bar.Controls.Add(btn_pfp, 0, 3);
+            command_bar.Controls.Add(btn_save, 1, 3);
 
             command_tooltips = new ToolTip
             {
@@ -125,22 +152,100 @@ namespace FlowPath
                 btn_pfp,
                 "Print Flow Path to PDF. Command: PFP");
 
+            command_tooltips.SetToolTip(
+                btn_header,
+                "Draw the Sequence / Step box. Command: FPHEADER");
+
+            command_tooltips.SetToolTip(
+                btn_save,
+                "Save as Sequence - Step - file name. Command: FPSAVE");
+
             Controls.Add(command_bar);
 
-            for (int i = 0; i < entries.GetLength(0); i++)
-                AddEntry(entries[i, 0], entries[i, 1]);
+            // Sequence and Step inputs sit above the buttons.
+            Controls.Add(CreateStepPanel());
+
+            foreach (FlowPathState state in FlowPathStates.All)
+                AddEntry(state.Code, state.Description);
 
             list.SizeChanged += (s, e) => ResizeRows();
 
             ResizeRows();
         }
 
+        // Sequence and Step text, kept in FlowPathSettings.
+        private TableLayoutPanel CreateStepPanel()
+        {
+            TableLayoutPanel panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                ColumnCount = 2,
+                RowCount = 2,
+                Height = 62,
+                Padding = new Padding(5, 4, 5, 0)
+            };
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Absolute, 70));
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Percent, 100));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            sequence_box = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Text = FlowPathSettings.Sequence
+            };
+
+            step_box = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Text = FlowPathSettings.Step
+            };
+
+            sequence_box.TextChanged += (s, e) =>
+                FlowPathSettings.Sequence = sequence_box.Text;
+
+            step_box.TextChanged += (s, e) =>
+                FlowPathSettings.Step = step_box.Text;
+
+            panel.Controls.Add(CreateStepLabel("Sequence"), 0, 0);
+            panel.Controls.Add(sequence_box, 1, 0);
+            panel.Controls.Add(CreateStepLabel("Step"), 0, 1);
+            panel.Controls.Add(step_box, 1, 1);
+
+            return panel;
+        }
+
+        // Shows the current Sequence and Step settings.
+        public void RefreshHeader()
+        {
+            sequence_box.Text = FlowPathSettings.Sequence;
+            step_box.Text = FlowPathSettings.Step;
+        }
+
+        private static Label CreateStepLabel(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+        }
+
         private void AddEntry(string code, string description)
         {
             Panel row = new Panel
             {
-                Width = 265,
-                Height = 54,
+                Width = ROW_MIN_WIDTH,
+                Height = ROW_HEIGHT,
                 Margin = new Padding(0, 0, 0, 3)
             };
 
@@ -177,7 +282,7 @@ namespace FlowPath
             Label detail = new Label
             {
                 Text = description,
-                Location = new Point(110, 6),
+                Location = new Point(DETAIL_LEFT, 6),
                 Size = new Size(150, 44),
                 AutoEllipsis = true,
                 Cursor = Cursors.Hand
@@ -194,11 +299,8 @@ namespace FlowPath
                 if (!radio.Checked)
                     return;
 
-                foreach (Control item in list.Controls)
+                foreach (RadioButton other in radios)
                 {
-                    RadioButton other =
-                        (RadioButton)item.Controls[0];
-
                     if (other != radio)
                         other.Checked = false;
                 }
@@ -212,27 +314,34 @@ namespace FlowPath
             row.Controls.Add(detail);
 
             list.Controls.Add(row);
+            radios.Add(radio);
+            details.Add(detail);
 
-            string current = FlowPathSettings.State;
-
-            radio.Checked =
-                current == code ||
-                (current == "OPENED" && code == "O") ||
-                (current == "CLOSED" && code == "C") ||
-                (current == "MONITOR" && code == "M");
+            radio.Checked = FlowPathSettings.State == code;
         }
 
         private void ResizeRows()
         {
             int width = Math.Max(
-                265, list.ClientSize.Width - 30);
+                ROW_MIN_WIDTH,
+                list.ClientSize.Width - ROW_WIDTH_MARGIN);
 
-            foreach (Control row in list.Controls)
+            for (int i = 0; i < details.Count; i++)
             {
-                row.Width = width;
-                row.Controls[3].Width =
-                    Math.Max(120, width - 116);
+                list.Controls[i].Width = width;
+
+                details[i].Width = Math.Max(
+                    DETAIL_MIN_WIDTH,
+                    width - DETAIL_LEFT - DETAIL_RIGHT_MARGIN);
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                command_tooltips.Dispose();
+
+            base.Dispose(disposing);
         }
 
         private static void DrawIcon(
@@ -247,59 +356,20 @@ namespace FlowPath
                 bounds.Width - 5,
                 bounds.Height - 7);
 
-            Color green = Color.FromArgb(0, 255, 0);
-            Color dark_green = Color.FromArgb(0, 155, 0);
-            Color orange = Color.FromArgb(255, 136, 97);
-            Color cyan = Color.FromArgb(0, 225, 255);
-            Color magenta = Color.FromArgb(249, 124, 253);
+            Color green = FlowPathColours.GetColor(
+                FlowPathColours.GREEN_LAYER);
 
-            bool split = code == "P" || code == "ST";
+            Color orange = FlowPathColours.GetColor(
+                FlowPathColours.ORANGE_LAYER);
 
-            bool striped =
-                code == "I" ||
-                code == "V" ||
-                code == "VI" ||
-                code == "MI";
+            FlowPathState info = FlowPathStates.Find(code);
 
-            Color fill;
-            Color outline;
+            bool striped = info.Striped;
 
-            switch (code)
-            {
-                case "C":
-                case "SC":
-                    fill = orange;
-                    outline = orange;
-                    break;
+            Color fill = FlowPathColours.GetColor(info.FillLayer);
+            Color outline = FlowPathColours.GetColor(info.OutlineLayer);
 
-                case "I":
-                    fill = green;
-                    outline = orange;
-                    break;
-
-                case "V":
-                    fill = magenta;
-                    outline = magenta;
-                    break;
-
-                case "VI":
-                    fill = magenta;
-                    outline = dark_green;
-                    break;
-
-                case "M":
-                case "MI":
-                    fill = cyan;
-                    outline = cyan;
-                    break;
-
-                default:
-                    fill = green;
-                    outline = green;
-                    break;
-            }
-
-            if (split)
+            if (info.Split)
             {
                 Rectangle left = new Rectangle(
                     box.Left,
