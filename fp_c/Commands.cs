@@ -54,14 +54,15 @@ namespace FlowPath
         {
         }
 
+        // Alias of FPPALETTE.
         [CommandMethod("FPSETUP")]
-        public void Setup()
+        public static void Setup()
         {
             ShowPalette();
         }
 
         [CommandMethod("FPPALETTE")]
-        public void ShowPalette()
+        public static void ShowPalette()
         {
             if (palette == null)
             {
@@ -81,8 +82,10 @@ namespace FlowPath
             palette.Visible = true;
         }
 
+        // Other Flow Path commands (FPC, FPI, PFP) are defined in the
+        // LISP files and are launched from the palette buttons.
         [CommandMethod("FP")]
-        public void ApplyFlowPath()
+        public static void ApplyFlowPath()
         {
             Document doc = Application.DocumentManager.MdiActiveDocument;
 
@@ -124,7 +127,7 @@ namespace FlowPath
 
                         BlockTableRecord definition =
                             (BlockTableRecord)tr.GetObject(
-                                block.DynamicBlockTableRecord,
+                                block.DynamicBlockTableRecord, // True name of dynamic blocks.
                                 OpenMode.ForRead);
 
                         if (!definition.Name.StartsWith(

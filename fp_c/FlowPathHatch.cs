@@ -18,6 +18,8 @@ namespace FlowPath
 
             double x1 = extents.MinPoint.X;
             double y1 = extents.MinPoint.Y;
+            // Instruments are assumed square: the highlight is scaled
+            // by the block width in both directions.
             double side = extents.MaxPoint.X - x1;
 
             if (side <= 1e-9)
@@ -158,6 +160,8 @@ namespace FlowPath
                     0.5, 0, 0.5, 1,
                     FlowPathColours.ORANGE_LAYER);
 
+                // Fill and border layers are fixed here rather than taken from
+                // the state: each half has its own colour.
                 // Left outer border: green.
                 AddBorderSegment(tr, definition,
                     0, 0, 0, 1,
@@ -342,7 +346,7 @@ namespace FlowPath
         {
             BlockTableRecord definition =
                 (BlockTableRecord)tr.GetObject(
-                    block.BlockTableRecord,
+                    block.BlockTableRecord, // Anonymous record for dynamic blocks.
                     OpenMode.ForRead);
 
             Extents3d result = new Extents3d();
@@ -375,6 +379,7 @@ namespace FlowPath
                 }
                 catch (Autodesk.AutoCAD.Runtime.Exception)
                 {
+                    // Entities without extents (e.g. empty text) are ignored.
                 }
             }
 
