@@ -36,6 +36,8 @@ namespace FlowPath
 
             Controls.Add(list);
 
+            Controls.Add(CreateStepPanel());
+
             TableLayoutPanel command_bar = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -128,6 +130,66 @@ namespace FlowPath
             list.SizeChanged += (s, e) => ResizeRows();
 
             ResizeRows();
+        }
+
+        // Sequence and Step text, kept in FlowPathSettings.
+        private static TableLayoutPanel CreateStepPanel()
+        {
+            TableLayoutPanel panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                ColumnCount = 2,
+                RowCount = 2,
+                Height = 62,
+                Padding = new Padding(5, 4, 5, 0)
+            };
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Absolute, 70));
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Percent, 100));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 50));
+
+            TextBox sequence = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Text = FlowPathSettings.Sequence
+            };
+
+            TextBox step = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Text = FlowPathSettings.Step
+            };
+
+            sequence.TextChanged += (s, e) =>
+                FlowPathSettings.Sequence = sequence.Text;
+
+            step.TextChanged += (s, e) =>
+                FlowPathSettings.Step = step.Text;
+
+            panel.Controls.Add(CreateStepLabel("Sequence"), 0, 0);
+            panel.Controls.Add(sequence, 1, 0);
+            panel.Controls.Add(CreateStepLabel("Step"), 0, 1);
+            panel.Controls.Add(step, 1, 1);
+
+            return panel;
+        }
+
+        private static Label CreateStepLabel(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
         }
 
         private void AddEntry(string code, string description)
