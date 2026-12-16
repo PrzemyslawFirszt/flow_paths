@@ -13,15 +13,21 @@ namespace FlowPath
     // the previous box in the same space.
     public static class FlowPathHeader
     {
-        // Text height as a fraction of the box height.
-        private const double TEXT_HEIGHT_RATIO = 0.2;
+        // Fixed text height, in drawing units.
+        private const double TEXT_HEIGHT = 6;
 
-        // Text left inset, in text heights.
-        private const double TEXT_INSET = 1.5;
+        // Distance of the box top left from the paper top left.
+        private const double PAPER_OFFSET = 10;
 
-        // Text line centres, measured down from the top of the box.
-        private const double LINE1_POSITION = 0.38;
-        private const double LINE2_POSITION = 0.64;
+        // Left and right text inset, in text heights.
+        private const double INSET_RATIO = 1.5;
+
+        // Text line centres, in text heights down from the box top.
+        private const double LINE1_CENTRE = 1.9;
+        private const double LINE2_CENTRE = 3.2;
+
+        // Box height, in text heights.
+        private const double BOX_HEIGHT_RATIO = 5.0;
 
         public static void Place()
         {
@@ -49,33 +55,36 @@ namespace FlowPath
 
             LayerManager.EnsureLayers(doc);
 
-            PromptPointResult first = editor.GetPoint(
-                "\nSpecify first corner of Sequence/Step box: ");
+            Database db = doc.Database;
 
-            if (first.Status != PromptStatus.OK)
-                return;
+            // Paper space layout: the box is placed relative to the
+            // top left of the paper. In model space there is no paper,
+            // so the top left corner is picked instead.
+            bool in_layout =
+                Convert.ToInt32(
+                    Application.GetSystemVariable("TILEMODE")) == 0;
 
-            PromptPointResult second = editor.GetCorner(
-                "\nSpecify opposite corner: ", first.Value);
+            Point3d top_left;
 
-            if (second.Status != PromptStatus.OK)
-                return;
-
-            double min_x = Math.Min(first.Value.X, second.Value.X);
-            double max_x = Math.Max(first.Value.X, second.Value.X);
-            double min_y = Math.Min(first.Value.Y, second.Value.Y);
-            double max_y = Math.Max(first.Value.Y, second.Value.Y);
-
-            double width = max_x - min_x;
-            double height = max_y - min_y;
-
-            if (width <= 1e-9 || height <= 1e-9)
+            if (in_layout)
             {
-                editor.WriteMessage("\nThe box has zero size.");
-                return;
+                top_left = GetPaperTopLeft(db);
+            }
+            else
+            {
+                PromptPointResult pick = editor.GetPoint(
+                    "\nSpecify top left corner of Sequence/Step box: ");
+
+                if (pick.Status != PromptStatus.OK)
+                    return;
+
+                top_left = pick.Value;
             }
 
-            Database db = doc.Database;
+            double left = top_left.X + (in_layout ? PAPER_OFFSET : 0);
+            double top = top_left.Y - (in_layout ? PAPER_OFFSET : 0);
+
+            double inset = TEXT_HEIGHT * INSET_RATIO;
 
             using (Transaction tr =
                 db.TransactionManager.StartTransaction())
@@ -84,13 +93,37 @@ namespace FlowPath
 
                 BlockTableRecord space =
                     (BlockTableRecord)tr.GetObject(
-                        db.CurrentSpaceId, OpenMode.ForWrite);
+                        in_layout
+                            ? GetLayoutSpaceId(tr)
+                            : db.CurrentSpaceId,
+                        OpenMode.ForWrite);
 
                 EraseExisting(tr, space);
 
+                DBText line1 = AddText(tr, space,
+                    "SEQUENCE: " + sequence,
+                    left + inset,
+                    top - TEXT_HEIGHT * LINE1_CENTRE);
+
+                DBText line2 = AddText(tr, space,
+                    "STEP: " + step,
+                    left + inset,
+                    top - TEXT_HEIGHT * LINE2_CENTRE);
+
+                // Size the box to the widest line of text.
+                double text_width = Math.Max(
+                    GetWidth(line1),
+                    GetWidth(line2));
+
+                double width = text_width + 2 * inset;
+                double height = TEXT_HEIGHT * BOX_HEIGHT_RATIO;
+
+                double right = left + width;
+                double bottom = top - height;
+
                 ObjectId fill_id = FlowPathHatch.AddFill(
                     tr, space,
-                    min_x, min_y, width, height,
+                    left, bottom, width, height,
                     FlowPathColours.CYAN_LAYER);
 
                 Tag(tr, fill_id);
@@ -98,37 +131,22 @@ namespace FlowPath
                 Polyline border = new Polyline(4);
 
                 border.AddVertexAt(0,
-                    new Point2d(min_x, min_y), 0, 0, 0);
+                    new Point2d(left, bottom), 0, 0, 0);
 
                 border.AddVertexAt(1,
-                    new Point2d(max_x, min_y), 0, 0, 0);
+                    new Point2d(right, bottom), 0, 0, 0);
 
                 border.AddVertexAt(2,
-                    new Point2d(max_x, max_y), 0, 0, 0);
+                    new Point2d(right, top), 0, 0, 0);
 
                 border.AddVertexAt(3,
-                    new Point2d(min_x, max_y), 0, 0, 0);
+                    new Point2d(left, top), 0, 0, 0);
 
                 border.Closed = true;
 
                 Style(border);
                 border.LineWeight = LineWeight.LineWeight050;
                 Append(tr, space, border);
-
-                double text_height = height * TEXT_HEIGHT_RATIO;
-                double text_x = min_x + text_height * TEXT_INSET;
-
-                AddText(tr, space,
-                    "SEQUENCE: " + sequence,
-                    text_x,
-                    max_y - height * LINE1_POSITION,
-                    text_height);
-
-                AddText(tr, space,
-                    "STEP: " + step,
-                    text_x,
-                    max_y - height * LINE2_POSITION,
-                    text_height);
 
                 // Keep the fill behind the drawing.
                 DrawOrderTable draw_order =
@@ -142,25 +160,74 @@ namespace FlowPath
             }
         }
 
-        private static void AddText(
+        private static ObjectId GetLayoutSpaceId(Transaction tr)
+        {
+            LayoutManager layouts = LayoutManager.Current;
+
+            Layout layout =
+                (Layout)tr.GetObject(
+                    layouts.GetLayoutId(layouts.CurrentLayout),
+                    OpenMode.ForRead);
+
+            return layout.BlockTableRecordId;
+        }
+
+        // Top left of the paper in paper space coordinates. Assumes a
+        // full bleed paper size (no unprintable margins).
+        private static Point3d GetPaperTopLeft(Database db)
+        {
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                LayoutManager layouts = LayoutManager.Current;
+
+                Layout layout =
+                    (Layout)tr.GetObject(
+                        layouts.GetLayoutId(layouts.CurrentLayout),
+                        OpenMode.ForRead);
+
+                Point2d size = layout.PlotPaperSize;
+
+                bool rotated =
+                    layout.PlotRotation == PlotRotation.Degrees090 ||
+                    layout.PlotRotation == PlotRotation.Degrees270;
+
+                double paper_height = rotated ? size.X : size.Y;
+
+                tr.Commit();
+
+                return new Point3d(0, paper_height, 0);
+            }
+        }
+
+        private static double GetWidth(DBText text)
+        {
+            Extents3d extents = text.GeometricExtents;
+
+            return extents.MaxPoint.X - extents.MinPoint.X;
+        }
+
+
+        private static DBText AddText(
             Transaction tr,
             BlockTableRecord space,
             string text,
             double x,
-            double y,
-            double height)
+            double y)
         {
             DBText item = new DBText();
 
             item.SetDatabaseDefaults();
             item.TextString = text;
-            item.Height = height;
+            item.Height = TEXT_HEIGHT;
             item.HorizontalMode = TextHorizontalMode.TextLeft;
             item.VerticalMode = TextVerticalMode.TextVerticalMid;
             item.AlignmentPoint = new Point3d(x, y, 0);
 
             Style(item);
             Append(tr, space, item);
+
+            return item;
         }
 
         // Blue, opaque regardless of the layer transparency.
