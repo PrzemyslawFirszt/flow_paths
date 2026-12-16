@@ -38,7 +38,7 @@ namespace FlowPath
             reference.ScaleFactors = new Scale3d(
                 side, side, 1.0);
 
-            reference.Layer = "0";
+            reference.Layer = FlowPathNames.DEFAULT_LAYER;
 
             space.AppendEntity(reference);
             tr.AddNewlyCreatedDBObject(reference, true);
@@ -60,7 +60,7 @@ namespace FlowPath
             Database db,
             string state)
         {
-            string block_name = "FP_" + state;
+            string block_name = FlowPathNames.HIGHLIGHT_BLOCK_PREFIX + state;
 
             BlockTable block_table =
                 (BlockTable)tr.GetObject(
@@ -134,7 +134,7 @@ namespace FlowPath
                     as AttributeDefinition;
 
                 if (attribute != null &&
-                    attribute.Tag == "FP_TEXT")
+                    attribute.Tag == FlowPathNames.TEXT_ATTRIBUTE_TAG)
                     return true;
             }
 
@@ -272,7 +272,7 @@ namespace FlowPath
 
             outline.Layer = layer;
             outline.ColorIndex = 256;
-            outline.Transparency = new Transparency(255);
+            outline.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
             outline.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(outline);
@@ -288,17 +288,13 @@ namespace FlowPath
             double y2,
             string layer)
         {
-            Polyline border = new Polyline(2);
-
-            border.AddVertexAt(0,
-                new Point2d(x1, y1), 0, 0, 0);
-
-            border.AddVertexAt(1,
-                new Point2d(x2, y2), 0, 0, 0);
+            Line border = new Line(
+                new Point3d(x1, y1, 0),
+                new Point3d(x2, y2, 0));
 
             border.Layer = layer;
             border.ColorIndex = 256;
-            border.Transparency = new Transparency(255);
+            border.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
             border.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(border);
@@ -333,7 +329,7 @@ namespace FlowPath
 
                 line.Layer = layer;
                 line.ColorIndex = 256;
-                line.Transparency = new Transparency(255);
+                line.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
 
                 definition.AppendEntity(line);
                 tr.AddNewlyCreatedDBObject(line, true);
@@ -402,14 +398,14 @@ namespace FlowPath
                 new AttributeDefinition();
 
             attribute.SetDatabaseDefaults();
-            attribute.Tag = "FP_TEXT";
+            attribute.Tag = FlowPathNames.TEXT_ATTRIBUTE_TAG;
             attribute.Prompt = "Flow Path text";
             attribute.TextString = "";
             attribute.Position = new Point3d(0, 1.15, 0);
             attribute.Height = 0.15;
             attribute.Layer = FlowPathColours.VIOLET_LAYER;
             attribute.ColorIndex = 256;
-            attribute.Transparency = new Transparency(255);
+            attribute.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
             attribute.Invisible = false;
             attribute.Constant = false;
             attribute.Verifiable = false;
@@ -440,7 +436,7 @@ namespace FlowPath
 
                 if (attribute_definition == null ||
                     attribute_definition.Constant ||
-                    attribute_definition.Tag != "FP_TEXT")
+                    attribute_definition.Tag != FlowPathNames.TEXT_ATTRIBUTE_TAG)
                     continue;
 
                 AttributeReference attribute =
@@ -475,7 +471,7 @@ namespace FlowPath
                     (AttributeReference)tr.GetObject(
                         id, OpenMode.ForWrite);
 
-                if (attribute.Tag != "FP_TEXT")
+                if (attribute.Tag != FlowPathNames.TEXT_ATTRIBUTE_TAG)
                     continue;
 
                 attribute.TextString = text;

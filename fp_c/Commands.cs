@@ -128,7 +128,7 @@ namespace FlowPath
                                 OpenMode.ForRead);
 
                         if (!definition.Name.StartsWith(
-                            "PDV_INS",
+                            FlowPathNames.INSTRUMENT_BLOCK_PREFIX,
                             StringComparison.OrdinalIgnoreCase))
                         {
                             editor.WriteMessage(
