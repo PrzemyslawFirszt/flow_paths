@@ -24,7 +24,7 @@ namespace FlowPath
         private const string STEP_LABEL = "STEP: ";
 
         // Fixed text height, in drawing units.
-        private const double TEXT_HEIGHT = 6;
+        private const double TEXT_HEIGHT = 9;
 
         // Distance of the box top left from the paper top left.
         private const double PAPER_OFFSET = 10;
