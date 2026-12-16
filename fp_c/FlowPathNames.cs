@@ -18,7 +18,7 @@ namespace FlowPath
         // and text override the layer transparency with this value.
         public const byte OPAQUE_ALPHA = 255;
 
-        // Extended data tag on the Sequence/Step box entities.
-        public const string HEADER_XDATA_APP = "FP_HEADER";
+        // Block holding the Sequence/Step box and its two attributes.
+        public const string HEADER_BLOCK = "FP_SEQUENCE_STEP";
     }
 }

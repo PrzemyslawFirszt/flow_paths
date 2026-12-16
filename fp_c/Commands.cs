@@ -22,7 +22,11 @@ namespace FlowPath
                 Application.DocumentManager.DocumentCreated +=
                     (s, e) => EnsureLayersSafe(e.Document);
 
+                Application.DocumentManager.DocumentBecameCurrent +=
+                    (s, e) => LoadHeader(e.Document);
+
                 ShowPalette();
+                LoadHeader(Application.DocumentManager.MdiActiveDocument);
             }
             catch (System.Exception ex)
             {
@@ -31,6 +35,23 @@ namespace FlowPath
                 if (doc != null)
                     doc.Editor.WriteMessage(
                         "\nFlow Path initialization failed: " + ex.Message);
+            }
+        }
+
+        // Loads Sequence and Step from the drawing, if it has them.
+        private static void LoadHeader(Document doc)
+        {
+            try
+            {
+                if (FlowPathHeader.LoadFromDrawing(doc) &&
+                    control != null)
+                    control.RefreshHeader();
+            }
+            catch (System.Exception ex)
+            {
+                if (doc != null)
+                    doc.Editor.WriteMessage(
+                        "\nFlow Path header load failed: " + ex.Message);
             }
         }
 

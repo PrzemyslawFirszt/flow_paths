@@ -13,6 +13,8 @@ namespace FlowPath
         private readonly ToolTip command_tooltips;
         private readonly List<RadioButton> radios = new List<RadioButton>();
         private readonly List<Label> details = new List<Label>();
+        private TextBox sequence_box;
+        private TextBox step_box;
 
         private const int ROW_MIN_WIDTH = 265;
         private const int ROW_HEIGHT = 54;
@@ -151,7 +153,7 @@ namespace FlowPath
         }
 
         // Sequence and Step text, kept in FlowPathSettings.
-        private static TableLayoutPanel CreateStepPanel()
+        private TableLayoutPanel CreateStepPanel()
         {
             TableLayoutPanel panel = new TableLayoutPanel
             {
@@ -174,30 +176,37 @@ namespace FlowPath
             panel.RowStyles.Add(
                 new RowStyle(SizeType.Percent, 50));
 
-            TextBox sequence = new TextBox
+            sequence_box = new TextBox
             {
                 Dock = DockStyle.Fill,
                 Text = FlowPathSettings.Sequence
             };
 
-            TextBox step = new TextBox
+            step_box = new TextBox
             {
                 Dock = DockStyle.Fill,
                 Text = FlowPathSettings.Step
             };
 
-            sequence.TextChanged += (s, e) =>
-                FlowPathSettings.Sequence = sequence.Text;
+            sequence_box.TextChanged += (s, e) =>
+                FlowPathSettings.Sequence = sequence_box.Text;
 
-            step.TextChanged += (s, e) =>
-                FlowPathSettings.Step = step.Text;
+            step_box.TextChanged += (s, e) =>
+                FlowPathSettings.Step = step_box.Text;
 
             panel.Controls.Add(CreateStepLabel("Sequence"), 0, 0);
-            panel.Controls.Add(sequence, 1, 0);
+            panel.Controls.Add(sequence_box, 1, 0);
             panel.Controls.Add(CreateStepLabel("Step"), 0, 1);
-            panel.Controls.Add(step, 1, 1);
+            panel.Controls.Add(step_box, 1, 1);
 
             return panel;
+        }
+
+        // Shows the current Sequence and Step settings.
+        public void RefreshHeader()
+        {
+            sequence_box.Text = FlowPathSettings.Sequence;
+            step_box.Text = FlowPathSettings.Step;
         }
 
         private static Label CreateStepLabel(string text)

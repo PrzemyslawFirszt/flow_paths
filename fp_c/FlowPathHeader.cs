@@ -8,11 +8,21 @@ using System.Collections.Generic;
 
 namespace FlowPath
 {
-    // Draws the "SEQUENCE / STEP" box: a cyan filled rectangle with a
-    // blue border and two lines of blue text. Placing it again replaces
-    // the previous box in the same space.
+    // The "SEQUENCE / STEP" box: a cyan filled rectangle with a blue
+    // border and two lines of blue text, stored as the block
+    // FP_SEQUENCE_STEP with SEQUENCE and STEP attributes. The block
+    // definition is rebuilt on every placement so the box always fits
+    // the text. Placing it again replaces the previous reference in the
+    // same space.
     public static class FlowPathHeader
     {
+        private const string SEQUENCE_TAG = "SEQUENCE";
+        private const string STEP_TAG = "STEP";
+
+        // Attribute values start with these labels.
+        private const string SEQUENCE_LABEL = "SEQUENCE: ";
+        private const string STEP_LABEL = "STEP: ";
+
         // Fixed text height, in drawing units.
         private const double TEXT_HEIGHT = 6;
 
@@ -60,9 +70,7 @@ namespace FlowPath
             // Paper space layout: the box is placed relative to the
             // top left of the paper. In model space there is no paper,
             // so the top left corner is picked instead.
-            bool in_layout =
-                Convert.ToInt32(
-                    Application.GetSystemVariable("TILEMODE")) == 0;
+            bool in_layout = IsLayout();
 
             Point3d top_left;
 
@@ -81,16 +89,16 @@ namespace FlowPath
                 top_left = pick.Value;
             }
 
-            double left = top_left.X + (in_layout ? PAPER_OFFSET : 0);
-            double top = top_left.Y - (in_layout ? PAPER_OFFSET : 0);
+            double offset = in_layout ? PAPER_OFFSET : 0;
 
-            double inset = TEXT_HEIGHT * INSET_RATIO;
+            Point3d position = new Point3d(
+                top_left.X + offset,
+                top_left.Y - offset,
+                0);
 
             using (Transaction tr =
                 db.TransactionManager.StartTransaction())
             {
-                EnsureRegApp(tr, db);
-
                 BlockTableRecord space =
                     (BlockTableRecord)tr.GetObject(
                         in_layout
@@ -98,66 +106,367 @@ namespace FlowPath
                             : db.CurrentSpaceId,
                         OpenMode.ForWrite);
 
-                EraseExisting(tr, space);
+                ObjectId definition_id = GetOrCreateDefinition(tr, db);
 
-                DBText line1 = AddText(tr, space,
-                    "SEQUENCE: " + sequence,
-                    left + inset,
-                    top - TEXT_HEIGHT * LINE1_CENTRE);
+                EraseReferences(tr, space, definition_id);
 
-                DBText line2 = AddText(tr, space,
-                    "STEP: " + step,
-                    left + inset,
-                    top - TEXT_HEIGHT * LINE2_CENTRE);
+                BuildDefinition(
+                    tr,
+                    definition_id,
+                    SEQUENCE_LABEL + sequence,
+                    STEP_LABEL + step);
 
-                // Size the box to the widest line of text.
-                double text_width = Math.Max(
-                    GetWidth(line1),
-                    GetWidth(line2));
-
-                double width = text_width + 2 * inset;
-                double height = TEXT_HEIGHT * BOX_HEIGHT_RATIO;
-
-                double right = left + width;
-                double bottom = top - height;
-
-                ObjectId fill_id = FlowPathHatch.AddFill(
-                    tr, space,
-                    left, bottom, width, height,
-                    FlowPathColours.CYAN_LAYER);
-
-                Tag(tr, fill_id);
-
-                Polyline border = new Polyline(4);
-
-                border.AddVertexAt(0,
-                    new Point2d(left, bottom), 0, 0, 0);
-
-                border.AddVertexAt(1,
-                    new Point2d(right, bottom), 0, 0, 0);
-
-                border.AddVertexAt(2,
-                    new Point2d(right, top), 0, 0, 0);
-
-                border.AddVertexAt(3,
-                    new Point2d(left, top), 0, 0, 0);
-
-                border.Closed = true;
-
-                Style(border);
-                border.LineWeight = LineWeight.LineWeight050;
-                Append(tr, space, border);
-
-                // Keep the fill behind the drawing.
-                DrawOrderTable draw_order =
-                    (DrawOrderTable)tr.GetObject(
-                        space.DrawOrderTableId, OpenMode.ForWrite);
-
-                draw_order.MoveToBottom(
-                    new ObjectIdCollection { fill_id });
+                InsertReference(
+                    tr,
+                    space,
+                    definition_id,
+                    position,
+                    SEQUENCE_LABEL + sequence,
+                    STEP_LABEL + step);
 
                 tr.Commit();
             }
+        }
+
+        // Reads Sequence and Step from the block in the drawing into
+        // FlowPathSettings. Returns false if the drawing has none.
+        public static bool LoadFromDrawing(Document doc)
+        {
+            if (doc == null)
+                return false;
+
+            Database db = doc.Database;
+
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                BlockTable block_table =
+                    (BlockTable)tr.GetObject(
+                        db.BlockTableId, OpenMode.ForRead);
+
+                if (!block_table.Has(FlowPathNames.HEADER_BLOCK))
+                    return false;
+
+                ObjectId definition_id =
+                    block_table[FlowPathNames.HEADER_BLOCK];
+
+                // Look in the current space first.
+                List<ObjectId> spaces = new List<ObjectId>();
+
+                spaces.Add(IsLayout()
+                    ? GetLayoutSpaceId(tr)
+                    : db.CurrentSpaceId);
+
+                foreach (ObjectId id in block_table)
+                {
+                    if (!spaces.Contains(id))
+                        spaces.Add(id);
+                }
+
+                foreach (ObjectId space_id in spaces)
+                {
+                    BlockTableRecord space =
+                        (BlockTableRecord)tr.GetObject(
+                            space_id, OpenMode.ForRead);
+
+                    if (!space.IsLayout)
+                        continue;
+
+                    foreach (ObjectId id in space)
+                    {
+                        BlockReference reference =
+                            tr.GetObject(id, OpenMode.ForRead)
+                            as BlockReference;
+
+                        if (reference == null ||
+                            reference.BlockTableRecord != definition_id)
+                            continue;
+
+                        ReadAttributes(tr, reference);
+
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        private static void ReadAttributes(
+            Transaction tr,
+            BlockReference reference)
+        {
+            foreach (ObjectId id in reference.AttributeCollection)
+            {
+                AttributeReference attribute =
+                    (AttributeReference)tr.GetObject(
+                        id, OpenMode.ForRead);
+
+                if (attribute.Tag == SEQUENCE_TAG)
+                {
+                    FlowPathSettings.Sequence =
+                        StripLabel(attribute.TextString, SEQUENCE_LABEL);
+                }
+                else if (attribute.Tag == STEP_TAG)
+                {
+                    FlowPathSettings.Step =
+                        StripLabel(attribute.TextString, STEP_LABEL);
+                }
+            }
+        }
+
+        private static string StripLabel(string value, string label)
+        {
+            if (value.StartsWith(
+                label, StringComparison.OrdinalIgnoreCase))
+                return value.Substring(label.Length);
+
+            return value;
+        }
+
+        private static bool IsLayout()
+        {
+            return Convert.ToInt32(
+                Application.GetSystemVariable("TILEMODE")) == 0;
+        }
+
+        private static ObjectId GetOrCreateDefinition(
+            Transaction tr,
+            Database db)
+        {
+            BlockTable block_table =
+                (BlockTable)tr.GetObject(
+                    db.BlockTableId, OpenMode.ForRead);
+
+            if (block_table.Has(FlowPathNames.HEADER_BLOCK))
+                return block_table[FlowPathNames.HEADER_BLOCK];
+
+            block_table.UpgradeOpen();
+
+            BlockTableRecord definition = new BlockTableRecord();
+            definition.Name = FlowPathNames.HEADER_BLOCK;
+            definition.Origin = Point3d.Origin;
+
+            ObjectId id = block_table.Add(definition);
+            tr.AddNewlyCreatedDBObject(definition, true);
+
+            return id;
+        }
+
+        private static void EraseReferences(
+            Transaction tr,
+            BlockTableRecord space,
+            ObjectId definition_id)
+        {
+            List<ObjectId> old = new List<ObjectId>();
+
+            foreach (ObjectId id in space)
+            {
+                BlockReference reference =
+                    tr.GetObject(id, OpenMode.ForRead)
+                    as BlockReference;
+
+                if (reference != null &&
+                    reference.BlockTableRecord == definition_id)
+                    old.Add(id);
+            }
+
+            foreach (ObjectId id in old)
+                tr.GetObject(id, OpenMode.ForWrite).Erase();
+        }
+
+        // Rebuilds the block contents. The origin is the top left of
+        // the box; the box extends right and down from it.
+        private static void BuildDefinition(
+            Transaction tr,
+            ObjectId definition_id,
+            string sequence_text,
+            string step_text)
+        {
+            BlockTableRecord definition =
+                (BlockTableRecord)tr.GetObject(
+                    definition_id, OpenMode.ForWrite);
+
+            List<ObjectId> old = new List<ObjectId>();
+
+            foreach (ObjectId id in definition)
+                old.Add(id);
+
+            foreach (ObjectId id in old)
+                tr.GetObject(id, OpenMode.ForWrite).Erase();
+
+            double inset = TEXT_HEIGHT * INSET_RATIO;
+
+            double text_width = Math.Max(
+                MeasureWidth(tr, definition, sequence_text),
+                MeasureWidth(tr, definition, step_text));
+
+            double width = text_width + 2 * inset;
+            double height = TEXT_HEIGHT * BOX_HEIGHT_RATIO;
+
+            FlowPathHatch.AddFill(
+                tr, definition,
+                0, -height, width, height,
+                FlowPathColours.CYAN_LAYER);
+
+            Polyline border = new Polyline(4);
+
+            border.AddVertexAt(0,
+                new Point2d(0, -height), 0, 0, 0);
+
+            border.AddVertexAt(1,
+                new Point2d(width, -height), 0, 0, 0);
+
+            border.AddVertexAt(2,
+                new Point2d(width, 0), 0, 0, 0);
+
+            border.AddVertexAt(3,
+                new Point2d(0, 0), 0, 0, 0);
+
+            border.Closed = true;
+
+            Style(border);
+            border.LineWeight = LineWeight.LineWeight050;
+
+            definition.AppendEntity(border);
+            tr.AddNewlyCreatedDBObject(border, true);
+
+            AddAttributeDefinition(
+                tr, definition,
+                SEQUENCE_TAG,
+                "Sequence",
+                sequence_text,
+                inset,
+                -TEXT_HEIGHT * LINE1_CENTRE);
+
+            AddAttributeDefinition(
+                tr, definition,
+                STEP_TAG,
+                "Step",
+                step_text,
+                inset,
+                -TEXT_HEIGHT * LINE2_CENTRE);
+        }
+
+        // Width of the text at the fixed height, measured with a
+        // temporary text entity.
+        private static double MeasureWidth(
+            Transaction tr,
+            BlockTableRecord definition,
+            string text)
+        {
+            DBText probe = new DBText();
+
+            probe.SetDatabaseDefaults();
+            probe.TextString = text;
+            probe.Height = TEXT_HEIGHT;
+            probe.Position = Point3d.Origin;
+
+            definition.AppendEntity(probe);
+            tr.AddNewlyCreatedDBObject(probe, true);
+
+            Extents3d extents = probe.GeometricExtents;
+
+            probe.Erase();
+
+            return extents.MaxPoint.X - extents.MinPoint.X;
+        }
+
+        // Text centred on the given line: the baseline is half a text
+        // height below the centre.
+        private static void AddAttributeDefinition(
+            Transaction tr,
+            BlockTableRecord definition,
+            string tag,
+            string prompt,
+            string text,
+            double x,
+            double centre_y)
+        {
+            AttributeDefinition attribute = new AttributeDefinition();
+
+            attribute.SetDatabaseDefaults();
+            attribute.Tag = tag;
+            attribute.Prompt = prompt;
+            attribute.TextString = text;
+            attribute.Position =
+                new Point3d(x, centre_y - TEXT_HEIGHT / 2, 0);
+            attribute.Height = TEXT_HEIGHT;
+            attribute.Invisible = false;
+            attribute.Constant = false;
+            attribute.Verifiable = false;
+            attribute.LockPositionInBlock = false;
+
+            Style(attribute);
+
+            definition.AppendEntity(attribute);
+            tr.AddNewlyCreatedDBObject(attribute, true);
+        }
+
+        private static void InsertReference(
+            Transaction tr,
+            BlockTableRecord space,
+            ObjectId definition_id,
+            Point3d position,
+            string sequence_text,
+            string step_text)
+        {
+            BlockReference reference =
+                new BlockReference(position, definition_id);
+
+            reference.Layer = FlowPathNames.DEFAULT_LAYER;
+
+            space.AppendEntity(reference);
+            tr.AddNewlyCreatedDBObject(reference, true);
+
+            BlockTableRecord definition =
+                (BlockTableRecord)tr.GetObject(
+                    definition_id, OpenMode.ForRead);
+
+            foreach (ObjectId id in definition)
+            {
+                AttributeDefinition attribute_definition =
+                    tr.GetObject(id, OpenMode.ForRead)
+                    as AttributeDefinition;
+
+                if (attribute_definition == null ||
+                    attribute_definition.Constant)
+                    continue;
+
+                AttributeReference attribute =
+                    new AttributeReference();
+
+                attribute.SetAttributeFromBlock(
+                    attribute_definition,
+                    reference.BlockTransform);
+
+                attribute.TextString =
+                    attribute_definition.Tag == SEQUENCE_TAG
+                        ? sequence_text
+                        : step_text;
+
+                reference.AttributeCollection.AppendAttribute(
+                    attribute);
+
+                tr.AddNewlyCreatedDBObject(attribute, true);
+            }
+
+            // Keep the box behind the drawing.
+            DrawOrderTable draw_order =
+                (DrawOrderTable)tr.GetObject(
+                    space.DrawOrderTableId, OpenMode.ForWrite);
+
+            draw_order.MoveToBottom(
+                new ObjectIdCollection { reference.ObjectId });
+        }
+
+        // Blue, opaque regardless of the layer transparency.
+        private static void Style(Entity entity)
+        {
+            entity.Layer = FlowPathColours.BLUE_LAYER;
+            entity.ColorIndex = 256;
+            entity.Transparency =
+                new Transparency(FlowPathNames.OPAQUE_ALPHA);
         }
 
         private static ObjectId GetLayoutSpaceId(Transaction tr)
@@ -198,116 +507,6 @@ namespace FlowPath
 
                 return new Point3d(0, paper_height, 0);
             }
-        }
-
-        private static double GetWidth(DBText text)
-        {
-            Extents3d extents = text.GeometricExtents;
-
-            return extents.MaxPoint.X - extents.MinPoint.X;
-        }
-
-
-        private static DBText AddText(
-            Transaction tr,
-            BlockTableRecord space,
-            string text,
-            double x,
-            double y)
-        {
-            DBText item = new DBText();
-
-            item.SetDatabaseDefaults();
-            item.TextString = text;
-            item.Height = TEXT_HEIGHT;
-            item.HorizontalMode = TextHorizontalMode.TextLeft;
-            item.VerticalMode = TextVerticalMode.TextVerticalMid;
-            item.AlignmentPoint = new Point3d(x, y, 0);
-
-            Style(item);
-            Append(tr, space, item);
-
-            return item;
-        }
-
-        // Blue, opaque regardless of the layer transparency.
-        private static void Style(Entity entity)
-        {
-            entity.Layer = FlowPathColours.BLUE_LAYER;
-            entity.ColorIndex = 256;
-            entity.Transparency =
-                new Transparency(FlowPathNames.OPAQUE_ALPHA);
-        }
-
-        private static void Append(
-            Transaction tr,
-            BlockTableRecord space,
-            Entity entity)
-        {
-            space.AppendEntity(entity);
-            tr.AddNewlyCreatedDBObject(entity, true);
-            Tag(tr, entity.ObjectId);
-        }
-
-        private static void Tag(Transaction tr, ObjectId id)
-        {
-            Entity entity =
-                (Entity)tr.GetObject(id, OpenMode.ForWrite);
-
-            entity.XData = new ResultBuffer(
-                new TypedValue(
-                    (int)DxfCode.ExtendedDataRegAppName,
-                    FlowPathNames.HEADER_XDATA_APP),
-                new TypedValue(
-                    (int)DxfCode.ExtendedDataAsciiString,
-                    "SEQUENCE_STEP"));
-        }
-
-        private static void EnsureRegApp(
-            Transaction tr,
-            Database db)
-        {
-            RegAppTable table =
-                (RegAppTable)tr.GetObject(
-                    db.RegAppTableId, OpenMode.ForRead);
-
-            if (table.Has(FlowPathNames.HEADER_XDATA_APP))
-                return;
-
-            table.UpgradeOpen();
-
-            RegAppTableRecord record = new RegAppTableRecord();
-            record.Name = FlowPathNames.HEADER_XDATA_APP;
-
-            table.Add(record);
-            tr.AddNewlyCreatedDBObject(record, true);
-        }
-
-        private static void EraseExisting(
-            Transaction tr,
-            BlockTableRecord space)
-        {
-            List<ObjectId> old = new List<ObjectId>();
-
-            foreach (ObjectId id in space)
-            {
-                Entity entity =
-                    tr.GetObject(id, OpenMode.ForRead) as Entity;
-
-                if (entity == null)
-                    continue;
-
-                using (ResultBuffer data =
-                    entity.GetXDataForApplication(
-                        FlowPathNames.HEADER_XDATA_APP))
-                {
-                    if (data != null)
-                        old.Add(id);
-                }
-            }
-
-            foreach (ObjectId id in old)
-                tr.GetObject(id, OpenMode.ForWrite).Erase();
         }
     }
 }
