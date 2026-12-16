@@ -24,8 +24,6 @@ namespace FlowPath
                 throw new InvalidOperationException(
                     "Instrument geometry has zero width.");
 
-            state = NormalizeState(state);
-
             ObjectId definition_id = GetOrCreateDefinition(
                 tr, db, state);
 
@@ -55,17 +53,6 @@ namespace FlowPath
             AddAttributeReference(tr, reference, state);
 
             return reference.ObjectId;
-        }
-
-        private static string NormalizeState(string state)
-        {
-            switch (state)
-            {
-                case "OPENED": return "O";
-                case "CLOSED": return "C";
-                case "MONITOR": return "M";
-                default: return state;
-            }
         }
 
         private static ObjectId GetOrCreateDefinition(
@@ -159,67 +146,9 @@ namespace FlowPath
             BlockTableRecord definition,
             string state)
         {
-            string fill_layer;
-            string outline_layer;
-            bool striped = false;
-            bool split = false;
+            FlowPathState info = FlowPathStates.Find(state);
 
-            switch (state)
-            {
-                case "O":
-                case "SO":
-                    fill_layer = FlowPathColours.GREEN_LAYER;
-                    outline_layer = FlowPathColours.GREEN_LAYER;
-                    break;
-
-                case "C":
-                case "SC":
-                    fill_layer = FlowPathColours.ORANGE_LAYER;
-                    outline_layer = FlowPathColours.ORANGE_LAYER;
-                    break;
-
-                case "I":
-                    fill_layer = FlowPathColours.GREEN_LAYER;
-                    outline_layer = FlowPathColours.ORANGE_LAYER;
-                    striped = true;
-                    break;
-
-                case "P":
-                case "ST":
-                    fill_layer = FlowPathColours.GREEN_LAYER;
-                    outline_layer = FlowPathColours.GREEN_LAYER;
-                    split = true;
-                    break;
-
-                case "V":
-                    fill_layer = FlowPathColours.MAGENTA_LAYER;
-                    outline_layer = FlowPathColours.MAGENTA_LAYER;
-                    striped = true;
-                    break;
-
-                case "VI":
-                    fill_layer = FlowPathColours.MAGENTA_LAYER;
-                    outline_layer = FlowPathColours.DARK_GREEN_LAYER;
-                    striped = true;
-                    break;
-
-                case "M":
-                    fill_layer = FlowPathColours.CYAN_LAYER;
-                    outline_layer = FlowPathColours.CYAN_LAYER;
-                    break;
-
-                case "MI":
-                    fill_layer = FlowPathColours.CYAN_LAYER;
-                    outline_layer = FlowPathColours.CYAN_LAYER;
-                    striped = true;
-                    break;
-
-                default:
-                    throw new InvalidOperationException(
-                        "Unsupported state: " + state);
-            }
-
-            if (split)
+            if (info.Split)
             {
                 AddFill(tr, definition,
                     0, 0, 0.5, 1,
@@ -258,14 +187,14 @@ namespace FlowPath
             else
             {
                 AddFill(tr, definition,
-                    0, 0, 1, 1, fill_layer);
+                    0, 0, 1, 1, info.FillLayer);
 
-                if (striped)
+                if (info.Striped)
                     AddDiagonalLines(
-                        tr, definition, fill_layer);
+                        tr, definition, info.FillLayer);
 
                 AddOutline(
-                    tr, definition, outline_layer);
+                    tr, definition, info.OutlineLayer);
             }
         }
 
@@ -462,14 +391,7 @@ namespace FlowPath
 
         public static bool RequiresText(string state)
         {
-            state = NormalizeState(state);
-
-            return state == "P" ||
-                   state == "V" ||
-                   state == "VI" ||
-                   state == "SO" ||
-                   state == "SC" ||
-                   state == "ST";
+            return FlowPathStates.Find(state).RequiresText;
         }
 
         private static void AddAttributeDefinition(

@@ -11,21 +11,6 @@ namespace FlowPath
         private readonly FlowLayoutPanel list;
         private readonly ToolTip command_tooltips;
 
-        private static readonly string[,] entries =
-        {
-            {"O", "Valve open / component on"},
-            {"C", "Valve closed / component off"},
-            {"I", "Open / on in intermittent path"},
-            {"P", "Open / close based on setpoint"},
-            {"V", "Control valve on main flow path"},
-            {"VI", "Control valve on intermittent path"},
-            {"M", "Instrument under monitoring"},
-            {"MI", "Monitoring on intermittent path"},
-            {"SO", "Sequential opening in a step"},
-            {"SC", "Sequential closing in a step"},
-            {"ST", "Sequential timer operation"}
-        };
-
         public FlowPathControl()
         {
             Dock = DockStyle.Fill;
@@ -127,8 +112,8 @@ namespace FlowPath
 
             Controls.Add(command_bar);
 
-            for (int i = 0; i < entries.GetLength(0); i++)
-                AddEntry(entries[i, 0], entries[i, 1]);
+            foreach (FlowPathState state in FlowPathStates.All)
+                AddEntry(state.Code, state.Description);
 
             list.SizeChanged += (s, e) => ResizeRows();
 
@@ -213,13 +198,7 @@ namespace FlowPath
 
             list.Controls.Add(row);
 
-            string current = FlowPathSettings.State;
-
-            radio.Checked =
-                current == code ||
-                (current == "OPENED" && code == "O") ||
-                (current == "CLOSED" && code == "C") ||
-                (current == "MONITOR" && code == "M");
+            radio.Checked = FlowPathSettings.State == code;
         }
 
         private void ResizeRows()
@@ -247,59 +226,20 @@ namespace FlowPath
                 bounds.Width - 5,
                 bounds.Height - 7);
 
-            Color green = Color.FromArgb(0, 255, 0);
-            Color dark_green = Color.FromArgb(0, 155, 0);
-            Color orange = Color.FromArgb(255, 136, 97);
-            Color cyan = Color.FromArgb(0, 225, 255);
-            Color magenta = Color.FromArgb(249, 124, 253);
+            Color green = FlowPathColours.GetColor(
+                FlowPathColours.GREEN_LAYER);
 
-            bool split = code == "P" || code == "ST";
+            Color orange = FlowPathColours.GetColor(
+                FlowPathColours.ORANGE_LAYER);
 
-            bool striped =
-                code == "I" ||
-                code == "V" ||
-                code == "VI" ||
-                code == "MI";
+            FlowPathState info = FlowPathStates.Find(code);
 
-            Color fill;
-            Color outline;
+            bool striped = info.Striped;
 
-            switch (code)
-            {
-                case "C":
-                case "SC":
-                    fill = orange;
-                    outline = orange;
-                    break;
+            Color fill = FlowPathColours.GetColor(info.FillLayer);
+            Color outline = FlowPathColours.GetColor(info.OutlineLayer);
 
-                case "I":
-                    fill = green;
-                    outline = orange;
-                    break;
-
-                case "V":
-                    fill = magenta;
-                    outline = magenta;
-                    break;
-
-                case "VI":
-                    fill = magenta;
-                    outline = dark_green;
-                    break;
-
-                case "M":
-                case "MI":
-                    fill = cyan;
-                    outline = cyan;
-                    break;
-
-                default:
-                    fill = green;
-                    outline = green;
-                    break;
-            }
-
-            if (split)
+            if (info.Split)
             {
                 Rectangle left = new Rectangle(
                     box.Left,
