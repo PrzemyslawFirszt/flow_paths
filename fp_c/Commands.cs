@@ -95,6 +95,12 @@ namespace FlowPath
                 FlowPathColours.LINES_INTER_LAYER, true);
         }
 
+        [CommandMethod("FPHEADER")]
+        public static void PlaceHeader()
+        {
+            FlowPathHeader.Place();
+        }
+
         [CommandMethod("PFP")]
         public static void PrintPdf()
         {

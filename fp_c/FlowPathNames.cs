@@ -17,5 +17,8 @@ namespace FlowPath
         // Fully opaque alpha. Layers are semi-transparent, so strokes
         // and text override the layer transparency with this value.
         public const byte OPAQUE_ALPHA = 255;
+
+        // Extended data tag on the Sequence/Step box entities.
+        public const string HEADER_XDATA_APP = "FP_HEADER";
     }
 }

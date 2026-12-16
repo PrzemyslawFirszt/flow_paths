@@ -227,7 +227,7 @@ namespace FlowPath
             return boundary;
         }
 
-        private static void AddFill(
+        internal static ObjectId AddFill(
             Transaction tr,
             BlockTableRecord definition,
             double x,
@@ -264,6 +264,8 @@ namespace FlowPath
             hatch.EvaluateHatch(true);
 
             boundary.Erase();
+
+            return hatch.ObjectId;
         }
 
         private static void AddOutline(

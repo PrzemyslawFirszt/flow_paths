@@ -42,8 +42,8 @@ namespace FlowPath
             {
                 Dock = DockStyle.Top,
                 ColumnCount = 2,
-                RowCount = 2,
-                Height = 76
+                RowCount = 3,
+                Height = 114
             };
 
             command_bar.ColumnStyles.Add(
@@ -53,10 +53,22 @@ namespace FlowPath
                 new ColumnStyle(SizeType.Percent, 50));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 50));
+                new RowStyle(SizeType.Percent, 33));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 50));
+                new RowStyle(SizeType.Percent, 33));
+
+            command_bar.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 33));
+
+            Button btn_header = new Button
+            {
+                Text = "Place Sequence / Step",
+                Dock = DockStyle.Fill
+            };
+
+            btn_header.Click += (s, e) =>
+                RunAutoCadCommand("FPHEADER");
 
             Button btn_fp = new Button
             {
@@ -98,6 +110,8 @@ namespace FlowPath
             command_bar.Controls.Add(btn_fpc, 1, 0);
             command_bar.Controls.Add(btn_fpi, 0, 1);
             command_bar.Controls.Add(btn_pfp, 1, 1);
+            command_bar.Controls.Add(btn_header, 0, 2);
+            command_bar.SetColumnSpan(btn_header, 2);
 
             command_tooltips = new ToolTip
             {
@@ -121,6 +135,10 @@ namespace FlowPath
             command_tooltips.SetToolTip(
                 btn_pfp,
                 "Print Flow Path to PDF. Command: PFP");
+
+            command_tooltips.SetToolTip(
+                btn_header,
+                "Draw the Sequence / Step box. Command: FPHEADER");
 
             Controls.Add(command_bar);
 
