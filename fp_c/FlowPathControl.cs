@@ -1,5 +1,6 @@
 using Autodesk.AutoCAD.ApplicationServices;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -10,6 +11,15 @@ namespace FlowPath
     {
         private readonly FlowLayoutPanel list;
         private readonly ToolTip command_tooltips;
+        private readonly List<RadioButton> radios = new List<RadioButton>();
+        private readonly List<Label> details = new List<Label>();
+
+        private const int ROW_MIN_WIDTH = 265;
+        private const int ROW_HEIGHT = 54;
+        private const int ROW_WIDTH_MARGIN = 30;
+        private const int DETAIL_LEFT = 110;
+        private const int DETAIL_MIN_WIDTH = 120;
+        private const int DETAIL_RIGHT_MARGIN = 6;
 
         public FlowPathControl()
         {
@@ -124,8 +134,8 @@ namespace FlowPath
         {
             Panel row = new Panel
             {
-                Width = 265,
-                Height = 54,
+                Width = ROW_MIN_WIDTH,
+                Height = ROW_HEIGHT,
                 Margin = new Padding(0, 0, 0, 3)
             };
 
@@ -162,7 +172,7 @@ namespace FlowPath
             Label detail = new Label
             {
                 Text = description,
-                Location = new Point(110, 6),
+                Location = new Point(DETAIL_LEFT, 6),
                 Size = new Size(150, 44),
                 AutoEllipsis = true,
                 Cursor = Cursors.Hand
@@ -179,11 +189,8 @@ namespace FlowPath
                 if (!radio.Checked)
                     return;
 
-                foreach (Control item in list.Controls)
+                foreach (RadioButton other in radios)
                 {
-                    RadioButton other =
-                        (RadioButton)item.Controls[0];
-
                     if (other != radio)
                         other.Checked = false;
                 }
@@ -197,6 +204,8 @@ namespace FlowPath
             row.Controls.Add(detail);
 
             list.Controls.Add(row);
+            radios.Add(radio);
+            details.Add(detail);
 
             radio.Checked = FlowPathSettings.State == code;
         }
@@ -204,14 +213,25 @@ namespace FlowPath
         private void ResizeRows()
         {
             int width = Math.Max(
-                265, list.ClientSize.Width - 30);
+                ROW_MIN_WIDTH,
+                list.ClientSize.Width - ROW_WIDTH_MARGIN);
 
-            foreach (Control row in list.Controls)
+            for (int i = 0; i < details.Count; i++)
             {
-                row.Width = width;
-                row.Controls[3].Width =
-                    Math.Max(120, width - 116);
+                list.Controls[i].Width = width;
+
+                details[i].Width = Math.Max(
+                    DETAIL_MIN_WIDTH,
+                    width - DETAIL_LEFT - DETAIL_RIGHT_MARGIN);
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                command_tooltips.Dispose();
+
+            base.Dispose(disposing);
         }
 
         private static void DrawIcon(
