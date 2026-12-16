@@ -38,14 +38,12 @@ namespace FlowPath
 
             Controls.Add(list);
 
-            Controls.Add(CreateStepPanel());
-
             TableLayoutPanel command_bar = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
                 ColumnCount = 2,
                 RowCount = 4,
-                Height = 152
+                Height = 172
             };
 
             command_bar.ColumnStyles.Add(
@@ -55,16 +53,16 @@ namespace FlowPath
                 new ColumnStyle(SizeType.Percent, 50));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 25));
+                new RowStyle(SizeType.Absolute, 36));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 25));
+                new RowStyle(SizeType.Absolute, 64));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 25));
+                new RowStyle(SizeType.Absolute, 36));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 25));
+                new RowStyle(SizeType.Absolute, 36));
 
             Button btn_save = new Button
             {
@@ -120,14 +118,16 @@ namespace FlowPath
             btn_pfp.Click += (s, e) =>
                 RunAutoCadCommand("PFP");
 
-            command_bar.Controls.Add(btn_fp, 0, 0);
-            command_bar.Controls.Add(btn_fpc, 1, 0);
-            command_bar.Controls.Add(btn_fpi, 0, 1);
-            command_bar.Controls.Add(btn_pfp, 1, 1);
-            command_bar.Controls.Add(btn_header, 0, 2);
+            // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
+            // Row 2: lines. Row 3: Print PDF and Save.
+            command_bar.Controls.Add(btn_header, 0, 0);
             command_bar.SetColumnSpan(btn_header, 2);
-            command_bar.Controls.Add(btn_save, 0, 3);
-            command_bar.SetColumnSpan(btn_save, 2);
+            command_bar.Controls.Add(btn_fp, 0, 1);
+            command_bar.SetColumnSpan(btn_fp, 2);
+            command_bar.Controls.Add(btn_fpc, 0, 2);
+            command_bar.Controls.Add(btn_fpi, 1, 2);
+            command_bar.Controls.Add(btn_pfp, 0, 3);
+            command_bar.Controls.Add(btn_save, 1, 3);
 
             command_tooltips = new ToolTip
             {
@@ -161,6 +161,9 @@ namespace FlowPath
                 "Save as Sequence - Step - file name. Command: FPSAVE");
 
             Controls.Add(command_bar);
+
+            // Sequence and Step inputs sit above the buttons.
+            Controls.Add(CreateStepPanel());
 
             foreach (FlowPathState state in FlowPathStates.All)
                 AddEntry(state.Code, state.Description);
