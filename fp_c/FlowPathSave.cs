@@ -92,9 +92,78 @@ namespace FlowPath
                 }
             }
 
-            doc.Database.SaveAs(path, DwgVersion.Current);
+            if (same_file)
+            {
+                // Already has the target name: a plain save is enough.
+                doc.Editor.Command("_.QSAVE");
+                editor.WriteMessage("\nSaved as " + path);
+                return;
+            }
 
-            editor.WriteMessage("\nSaved as " + path);
+            if (SaveAs(doc, path))
+                editor.WriteMessage("\nSaved as " + path);
+            else
+                editor.WriteMessage("\nSave failed; the drawing was not renamed.");
+        }
+
+        // Runs SAVEAS so the open drawing takes the new name
+        // (Database.SaveAs writes the file but does not rename it).
+        // FILEDIA is switched off so SAVEAS prompts on the command line.
+        // An existing target (already confirmed by the caller) is moved
+        // aside first and restored if the save fails.
+        private static bool SaveAs(Document doc, string path)
+        {
+            object old_filedia =
+                Application.GetSystemVariable("FILEDIA");
+
+            string backup = null;
+
+            if (File.Exists(path))
+            {
+                backup = path + ".fpbak";
+
+                if (File.Exists(backup))
+                    File.Delete(backup);
+
+                File.Move(path, backup);
+            }
+
+            try
+            {
+                Application.SetSystemVariable("FILEDIA", 0);
+
+                doc.Editor.Command(
+                    "_.SAVEAS",
+                    "",     // file format: keep the current one
+                    path);
+            }
+            finally
+            {
+                Application.SetSystemVariable("FILEDIA", old_filedia);
+            }
+
+            bool renamed = File.Exists(path) &&
+                string.Equals(
+                    Path.GetFullPath(doc.Name),
+                    Path.GetFullPath(path),
+                    StringComparison.OrdinalIgnoreCase);
+
+            if (backup != null)
+            {
+                if (renamed)
+                {
+                    File.Delete(backup);
+                }
+                else
+                {
+                    if (File.Exists(path))
+                        File.Delete(path);
+
+                    File.Move(backup, path);
+                }
+            }
+
+            return renamed;
         }
 
         // Removes characters that are not allowed in file names.
