@@ -122,6 +122,12 @@ namespace FlowPath
             FlowPathHeader.Place();
         }
 
+        [CommandMethod("FPSAVE")]
+        public static void SaveWithSequenceStep()
+        {
+            FlowPathSave.SaveWithSequenceStep();
+        }
+
         [CommandMethod("PFP")]
         public static void PrintPdf()
         {

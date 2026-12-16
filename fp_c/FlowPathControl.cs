@@ -44,8 +44,8 @@ namespace FlowPath
             {
                 Dock = DockStyle.Top,
                 ColumnCount = 2,
-                RowCount = 3,
-                Height = 114
+                RowCount = 4,
+                Height = 152
             };
 
             command_bar.ColumnStyles.Add(
@@ -55,13 +55,25 @@ namespace FlowPath
                 new ColumnStyle(SizeType.Percent, 50));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 33));
+                new RowStyle(SizeType.Percent, 25));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 33));
+                new RowStyle(SizeType.Percent, 25));
 
             command_bar.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 33));
+                new RowStyle(SizeType.Percent, 25));
+
+            command_bar.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 25));
+
+            Button btn_save = new Button
+            {
+                Text = "Save As Sequence - Step",
+                Dock = DockStyle.Fill
+            };
+
+            btn_save.Click += (s, e) =>
+                RunAutoCadCommand("FPSAVE");
 
             Button btn_header = new Button
             {
@@ -114,6 +126,8 @@ namespace FlowPath
             command_bar.Controls.Add(btn_pfp, 1, 1);
             command_bar.Controls.Add(btn_header, 0, 2);
             command_bar.SetColumnSpan(btn_header, 2);
+            command_bar.Controls.Add(btn_save, 0, 3);
+            command_bar.SetColumnSpan(btn_save, 2);
 
             command_tooltips = new ToolTip
             {
@@ -141,6 +155,10 @@ namespace FlowPath
             command_tooltips.SetToolTip(
                 btn_header,
                 "Draw the Sequence / Step box. Command: FPHEADER");
+
+            command_tooltips.SetToolTip(
+                btn_save,
+                "Save as Sequence - Step - file name. Command: FPSAVE");
 
             Controls.Add(command_bar);
 
