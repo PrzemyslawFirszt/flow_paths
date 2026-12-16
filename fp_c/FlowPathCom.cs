@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace FlowPath
 {
     [ComVisible(true)]
-    [Guid("7F735F22-5E8B-4C7E-9B0A-123456789001")]
+    [Guid("30781B6C-7983-4C83-A611-369B228DCE2C")]
     [ProgId("FlowPath.Settings")]
     public class FlowPathCom
     {
