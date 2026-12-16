@@ -18,6 +18,11 @@ namespace FlowPath
             try
             {
                 LayerManager.CreateLayers();
+
+                // Drawings opened or created later need the layers too.
+                Application.DocumentManager.DocumentCreated +=
+                    (s, e) => EnsureLayersSafe(e.Document);
+
                 ShowPalette();
             }
             catch (System.Exception ex)
@@ -27,6 +32,21 @@ namespace FlowPath
                 if (doc != null)
                     doc.Editor.WriteMessage(
                         "\nFlow Path initialization failed: " + ex.Message);
+            }
+        }
+
+        private static void EnsureLayersSafe(Document doc)
+        {
+            try
+            {
+                if (doc != null)
+                    LayerManager.EnsureLayers(doc);
+            }
+            catch (System.Exception ex)
+            {
+                if (doc != null)
+                    doc.Editor.WriteMessage(
+                        "\nFlow Path layer setup failed: " + ex.Message);
             }
         }
 
@@ -70,6 +90,9 @@ namespace FlowPath
                 return;
 
             Editor editor = doc.Editor;
+
+            // Layers are created per drawing; make sure this one has them.
+            LayerManager.EnsureLayers(doc);
 
             while (true)
             {
