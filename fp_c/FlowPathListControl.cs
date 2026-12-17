@@ -35,6 +35,10 @@ namespace FlowPath
 
         private readonly Timer dirty_timer = new Timer { Interval = 1000 };
 
+        // True when the list file could not be read. The tree is then empty,
+        // so saving it would wipe the file; saving waits for a good Refresh.
+        private bool list_unreadable;
+
         private bool loading;
         private TreeNode hover_node;
 
@@ -254,6 +258,7 @@ namespace FlowPath
             folder = new_csv != null ? Path.GetDirectoryName(new_csv) : null;
 
             loading = true;
+            list_unreadable = false;
 
             try
             {
@@ -288,6 +293,8 @@ namespace FlowPath
             }
             catch (Exception ex)
             {
+                list_unreadable = true;
+
                 ShowStatus("Could not read the list: " + ex.Message, true);
             }
             finally
@@ -300,6 +307,15 @@ namespace FlowPath
         {
             if (folder == null)
                 return;
+
+            if (list_unreadable)
+            {
+                ShowStatus(
+                    "The list file could not be read, so it was not " +
+                    "overwritten. Fix the file and press Refresh.", true);
+
+                return;
+            }
 
             try
             {
