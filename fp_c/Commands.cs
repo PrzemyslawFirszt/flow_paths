@@ -19,11 +19,9 @@ namespace FlowPath
         {
             try
             {
-                LayerManager.CreateLayers();
-
-                // Drawings opened or created later need the layers too.
-                Application.DocumentManager.DocumentCreated +=
-                    (s, e) => EnsureLayersSafe(e.Document);
+                // The layers are not created here: that would change every
+                // drawing that is opened (and ask to save it on close).
+                // FP, FPC, FPI and FPHEADER create them when they run.
 
                 Application.DocumentManager.DocumentBecameCurrent +=
                     (s, e) =>
@@ -69,21 +67,6 @@ namespace FlowPath
                 if (doc != null)
                     doc.Editor.WriteMessage(
                         "\nFlow Path header load failed: " + ex.Message);
-            }
-        }
-
-        private static void EnsureLayersSafe(Document doc)
-        {
-            try
-            {
-                if (doc != null)
-                    LayerManager.EnsureLayers(doc);
-            }
-            catch (System.Exception ex)
-            {
-                if (doc != null)
-                    doc.Editor.WriteMessage(
-                        "\nFlow Path layer setup failed: " + ex.Message);
             }
         }
 

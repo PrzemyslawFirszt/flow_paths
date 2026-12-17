@@ -91,16 +91,6 @@ namespace FlowPath
                 LineWeight.LineWeight158)
         };
 
-        // Creates any missing Flow Path layers in the active document.
-        public static void CreateLayers()
-        {
-            Document doc =
-                Application.DocumentManager.MdiActiveDocument;
-
-            if (doc != null)
-                EnsureLayers(doc);
-        }
-
         // Creates any missing Flow Path layers in the given document.
         public static void EnsureLayers(Document doc)
         {
