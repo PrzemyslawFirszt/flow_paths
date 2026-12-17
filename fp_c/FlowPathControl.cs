@@ -19,6 +19,9 @@ namespace FlowPath
         private CheckBox line_width_box;
         private bool syncing;
 
+        // True while the boxes are filled by the program, not typed in.
+        private bool refreshing;
+
         private const int ROW_MIN_WIDTH = 265;
         private const int ROW_HEIGHT = 54;
         private const int ROW_WIDTH_MARGIN = 30;
@@ -215,10 +218,20 @@ namespace FlowPath
             };
 
             sequence_box.TextChanged += (s, e) =>
+            {
                 FlowPathSettings.Sequence = sequence_box.Text;
 
+                if (!refreshing)
+                    FlowPathSettings.HeaderFromDrawing = false;
+            };
+
             step_box.TextChanged += (s, e) =>
+            {
                 FlowPathSettings.Step = step_box.Text;
+
+                if (!refreshing)
+                    FlowPathSettings.HeaderFromDrawing = false;
+            };
 
             panel.Controls.Add(CreateStepLabel("Sequence"), 0, 0);
             panel.Controls.Add(sequence_box, 1, 0);
@@ -332,8 +345,17 @@ namespace FlowPath
         // Shows the current Sequence and Step settings.
         public void RefreshHeader()
         {
-            sequence_box.Text = FlowPathSettings.Sequence;
-            step_box.Text = FlowPathSettings.Step;
+            refreshing = true;
+
+            try
+            {
+                sequence_box.Text = FlowPathSettings.Sequence;
+                step_box.Text = FlowPathSettings.Step;
+            }
+            finally
+            {
+                refreshing = false;
+            }
         }
 
         private static Label CreateStepLabel(string text)

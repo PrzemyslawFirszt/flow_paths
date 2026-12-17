@@ -58,8 +58,24 @@ namespace FlowPath
         {
             try
             {
-                if (FlowPathHeader.LoadFromDrawing(doc) &&
-                    control != null)
+                if (FlowPathHeader.LoadFromDrawing(doc))
+                {
+                    FlowPathSettings.HeaderFromDrawing = true;
+                }
+                else if (FlowPathSettings.HeaderFromDrawing)
+                {
+                    // This drawing has no plate: do not keep the values of
+                    // the previous drawing.
+                    FlowPathSettings.Sequence = "";
+                    FlowPathSettings.Step = "";
+                    FlowPathSettings.HeaderFromDrawing = false;
+                }
+                else
+                {
+                    return;
+                }
+
+                if (control != null)
                     control.RefreshHeader();
             }
             catch (System.Exception ex)

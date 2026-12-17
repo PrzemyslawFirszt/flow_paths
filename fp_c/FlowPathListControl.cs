@@ -492,6 +492,7 @@ namespace FlowPath
 
             FlowPathSettings.Sequence = sequence.Text;
             FlowPathSettings.Step = step != null ? step.Text : "";
+            FlowPathSettings.HeaderFromDrawing = false;
 
             if (SelectionApplied != null)
                 SelectionApplied();
