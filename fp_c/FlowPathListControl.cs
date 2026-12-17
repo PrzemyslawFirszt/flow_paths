@@ -338,6 +338,30 @@ namespace FlowPath
             }
         }
 
+        // Messages collected while an action runs. Saving the list at the
+        // end of the action would overwrite the status line, so they are
+        // shown afterwards.
+        private readonly List<string> pending_notes = new List<string>();
+        private bool pending_error;
+
+        private void AddNote(string text, bool error)
+        {
+            pending_notes.Add(text);
+
+            if (error)
+                pending_error = true;
+        }
+
+        private void ShowPendingNotes()
+        {
+            if (pending_notes.Count > 0)
+                ShowStatus(
+                    string.Join("  ", pending_notes), pending_error);
+
+            pending_notes.Clear();
+            pending_error = false;
+        }
+
         private void ShowStatus(string text, bool error = false)
         {
             status.Text = text;
@@ -821,8 +845,9 @@ namespace FlowPath
             if (File.Exists(target))
             {
                 // Never overwrite; use the existing file.
-                ShowStatus(
-                    "Already exists, linked without copying: " + name + ".dwg");
+                AddNote(
+                    "Already exists, linked without copying: " + name + ".dwg",
+                    false);
 
                 return target;
             }
@@ -834,15 +859,17 @@ namespace FlowPath
             {
                 if (!FlowPathHeader.ApplyToFile(
                     target, step_node.Parent.Text, step_node.Text))
-                    ShowStatus(
+                    AddNote(
                         "Copied, but no layout found for the plate: " +
-                        name + ".dwg", true);
+                        name + ".dwg",
+                        true);
             }
             catch (Exception ex)
             {
-                ShowStatus(
+                AddNote(
                     "Copied, but the plate could not be updated: " +
-                    ex.Message, true);
+                    ex.Message,
+                    true);
             }
 
             return target;
@@ -884,11 +911,13 @@ namespace FlowPath
             }
             catch (Exception ex)
             {
-                ShowStatus("Could not copy: " + ex.Message, true);
+                AddNote("Could not copy: " + ex.Message, true);
             }
 
             if (copies.Count > 0)
                 AddDrawings(copies);
+
+            ShowPendingNotes();
         }
 
         private void AddDrawings(IEnumerable<string> full_paths)
