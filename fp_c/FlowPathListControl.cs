@@ -610,9 +610,11 @@ namespace FlowPath
                 return;
             }
 
-            if (FlowPathSaveAll.Running)
+            if (FlowPathSaveAll.Running && !FlowPathSaveAll.IsStale)
             {
-                ShowStatus("Save All is already running.", true);
+                ShowStatus(
+                    "Save All is already running. If it is stuck, " +
+                    "run FPRESET.", true);
                 return;
             }
 
@@ -627,22 +629,33 @@ namespace FlowPath
                         listed.Add(GetFullPath(node));
 
             List<string> to_save = new List<string>();
+            List<string> read_only = new List<string>();
 
             foreach (Document doc in AcApp.DocumentManager)
             {
                 bool is_dirty;
 
-                if (doc.IsNamedDrawing &&
-                    !doc.IsReadOnly &&
-                    listed.Contains(doc.Name) &&
-                    dirty.TryGetValue(doc.Name, out is_dirty) &&
-                    is_dirty)
+                if (!doc.IsNamedDrawing ||
+                    !listed.Contains(doc.Name) ||
+                    !dirty.TryGetValue(doc.Name, out is_dirty) ||
+                    !is_dirty)
+                    continue;
+
+                if (doc.IsReadOnly)
+                    read_only.Add(Path.GetFileName(doc.Name) + " (read-only)");
+                else
                     to_save.Add(doc.Name);
             }
 
             if (to_save.Count == 0)
             {
-                ShowStatus("Nothing to save.");
+                if (read_only.Count > 0)
+                    ShowStatus(
+                        "Could not save: " + string.Join(", ", read_only),
+                        true);
+                else
+                    ShowStatus("Nothing to save.");
+
                 return;
             }
 
@@ -652,6 +665,8 @@ namespace FlowPath
                 {
                     SampleActiveDocument();
                     UpdateDirtyMarks();
+
+                    failed.AddRange(read_only);
 
                     if (failed.Count > 0)
                         ShowStatus(

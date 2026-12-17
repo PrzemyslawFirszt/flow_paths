@@ -202,6 +202,17 @@ namespace FlowPath
             FlowPathBatch.Start(list_control.GetDrawingPathsInOrder());
         }
 
+        // Gives up on a stuck Print All or Save All.
+        [CommandMethod("FPRESET")]
+        public static void ResetBatches()
+        {
+            FlowPathBatch.Reset();
+            FlowPathSaveAll.Reset();
+
+            Application.DocumentManager.MdiActiveDocument.Editor
+                .WriteMessage("\nFlow Path batch operations reset.");
+        }
+
         // Internal: plots the drawing the batch has just opened.
         [CommandMethod("FPBATCHPLOT")]
         public static void BatchPlot()

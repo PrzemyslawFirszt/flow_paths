@@ -26,16 +26,44 @@ namespace FlowPath
         private static int printed;
         private static int total;
 
+        // A batch that has not moved for this long is considered stuck
+        // (a drawing that never answered, a dialog that was closed...).
+        private const int STALE_SECONDS = 300;
+
+        private static DateTime last_activity;
+
         // True while a batch is running.
         public static bool Running { get; private set; }
+
+        public static bool IsStale
+        {
+            get
+            {
+                return Running &&
+                    (DateTime.UtcNow - last_activity).TotalSeconds >
+                    STALE_SECONDS;
+            }
+        }
+
+        // Gives up on a stuck batch so a new one can be started.
+        public static void Reset()
+        {
+            Running = false;
+            queue = null;
+            current = null;
+            current_document = null;
+        }
 
         // Starts the batch. Must run in application context (a Session
         // command).
         public static void Start(List<string> paths)
         {
-            if (Running)
+            if (Running && !IsStale)
             {
-                Message("\nA batch print is already running.");
+                Message(
+                    "\nA batch print is already running. " +
+                    "If it is stuck, run FPRESET.");
+
                 return;
             }
 
@@ -55,6 +83,7 @@ namespace FlowPath
             printed = 0;
             original = Application.DocumentManager.MdiActiveDocument;
             Running = true;
+            last_activity = DateTime.UtcNow;
 
             Message("\nPrinting " + total + " drawing(s) to " +
                 FlowPathSettings.PdfFolder);
@@ -104,6 +133,8 @@ namespace FlowPath
 
         private static void Next()
         {
+            last_activity = DateTime.UtcNow;
+
             if (queue.Count == 0)
             {
                 Finish();

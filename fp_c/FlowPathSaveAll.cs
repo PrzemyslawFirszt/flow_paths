@@ -18,14 +18,38 @@ namespace FlowPath
         private static int saved;
         private static List<string> failed;
 
+        // A chain that has not moved for this long is considered stuck
+        // (for example QSAVE failed so FPSAVENEXT never ran).
+        private const int STALE_SECONDS = 120;
+
+        private static DateTime last_activity;
+
         public static bool Running { get; private set; }
+
+        public static bool IsStale
+        {
+            get
+            {
+                return Running &&
+                    (DateTime.UtcNow - last_activity).TotalSeconds >
+                    STALE_SECONDS;
+            }
+        }
+
+        // Gives up on a stuck chain so Save All can be started again.
+        public static void Reset()
+        {
+            Running = false;
+            queue = null;
+            done = null;
+        }
 
         // Must run in application context (a Session command).
         public static void Start(
             List<string> paths,
             Action<int, List<string>> when_done)
         {
-            if (Running)
+            if (Running && !IsStale)
                 return;
 
             queue = new Queue<string>(paths);
@@ -34,6 +58,7 @@ namespace FlowPath
             saved = 0;
             failed = new List<string>();
             Running = true;
+            last_activity = DateTime.UtcNow;
 
             Next();
         }
@@ -61,6 +86,8 @@ namespace FlowPath
 
         private static void Next()
         {
+            last_activity = DateTime.UtcNow;
+
             if (queue.Count == 0)
             {
                 Finish();
