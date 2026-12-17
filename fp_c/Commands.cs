@@ -4,7 +4,9 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.AutoCAD.Windows;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 
 namespace FlowPath
 {
@@ -152,15 +154,24 @@ namespace FlowPath
             string sequence = FlowPathSettings.Sequence;
             string step = FlowPathSettings.Step;
 
+            List<string> known =
+                list_control != null
+                    ? list_control.GetKnownPrefixes()
+                    : null;
+
+            // Name of the drawing before the prefix is added.
+            string source = FlowPathSave.GetBaseName(
+                Path.GetFileNameWithoutExtension(
+                    Application.DocumentManager.MdiActiveDocument.Name),
+                known);
+
             string path = FlowPathSave.SaveWithSequenceStep(
                 sequence,
                 step,
-                list_control != null
-                    ? list_control.GetKnownPrefixes()
-                    : null);
+                known);
 
             if (path != null && list_control != null)
-                list_control.AddDrawingToStep(sequence, step, path);
+                list_control.AddDrawingToStep(sequence, step, path, source);
         }
 
         [CommandMethod("FPADDCURRENT")]

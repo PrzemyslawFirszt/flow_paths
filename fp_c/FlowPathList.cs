@@ -11,18 +11,30 @@ namespace FlowPath
         public List<StepItem> Steps = new List<StepItem>();
     }
 
+    // A drawing of a step.
+    public sealed class DrawingItem
+    {
+        // File path relative to the project folder.
+        public string Path;
+
+        // The drawing's name before the "<Sequence> - <Step> - " prefix
+        // was added (empty if unknown). It lets the prefix be recognised,
+        // and replaced instead of stacked, even after the step is renamed
+        // or removed.
+        public string Source = "";
+    }
+
     public sealed class StepItem
     {
         public string Name;
 
-        // Drawing paths relative to the project folder.
-        public List<string> Drawings = new List<string>();
+        public List<DrawingItem> Drawings = new List<DrawingItem>();
     }
 
     // The Sequence / Step / P&ID list, stored as a CSV file in the
     // project folder (opens in Excel). One row per drawing:
     //
-    //   Sequence,Step,Drawing
+    //   Sequence,Step,Drawing,Source
     //
     // Row order is the display order: sequences, steps within a
     // sequence and drawings within a step appear in order of first
@@ -56,6 +68,7 @@ namespace FlowPath
                 string sequence = Cell(row, 0);
                 string step = Cell(row, 1);
                 string drawing = Cell(row, 2);
+                string source = Cell(row, 3);
 
                 if (i == 0 &&
                     sequence.Equals(
@@ -85,7 +98,8 @@ namespace FlowPath
                 }
 
                 if (drawing.Length > 0)
-                    step_item.Drawings.Add(drawing);
+                    step_item.Drawings.Add(
+                        new DrawingItem { Path = drawing, Source = source });
             }
 
             return result;
@@ -110,13 +124,14 @@ namespace FlowPath
             }
 
             text.Append(
-                "Sequence" + delimiter + "Step" + delimiter + "Drawing\r\n");
+                "Sequence" + delimiter + "Step" + delimiter + "Drawing" +
+                delimiter + "Source\r\n");
 
             foreach (SequenceItem sequence in items)
             {
                 if (sequence.Steps.Count == 0)
                 {
-                    AppendRow(text, delimiter, sequence.Name, "", "");
+                    AppendRow(text, delimiter, sequence.Name, "", "", "");
                     continue;
                 }
 
@@ -124,12 +139,15 @@ namespace FlowPath
                 {
                     if (step.Drawings.Count == 0)
                     {
-                        AppendRow(text, delimiter, sequence.Name, step.Name, "");
+                        AppendRow(text, delimiter, sequence.Name, step.Name, "", "");
                         continue;
                     }
 
-                    foreach (string drawing in step.Drawings)
-                        AppendRow(text, delimiter, sequence.Name, step.Name, drawing);
+                    foreach (DrawingItem drawing in step.Drawings)
+                        AppendRow(
+                            text, delimiter,
+                            sequence.Name, step.Name,
+                            drawing.Path, drawing.Source);
                 }
             }
 
@@ -261,11 +279,13 @@ namespace FlowPath
             char delimiter,
             string sequence,
             string step,
-            string drawing)
+            string drawing,
+            string source)
         {
             text.Append(Quote(sequence, delimiter)).Append(delimiter)
                 .Append(Quote(step, delimiter)).Append(delimiter)
-                .Append(Quote(drawing, delimiter)).Append("\r\n");
+                .Append(Quote(drawing, delimiter)).Append(delimiter)
+                .Append(Quote(source, delimiter)).Append("\r\n");
         }
 
         private static string Quote(string value, char delimiter)

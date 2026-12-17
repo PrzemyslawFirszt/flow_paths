@@ -49,10 +49,19 @@ namespace FlowPath
                 prefix, StringComparison.OrdinalIgnoreCase))
                 return original;
 
+            return prefix + GetBaseName(original, known_prefixes);
+        }
+
+        // The name without a "<Sequence> - <Step> - " prefix that is in
+        // known_prefixes (the longest match is removed).
+        public static string GetBaseName(
+            string original,
+            IEnumerable<string> known_prefixes)
+        {
+            string longest = "";
+
             if (known_prefixes != null)
             {
-                string longest = "";
-
                 foreach (string known in known_prefixes)
                 {
                     if (known.Length > longest.Length &&
@@ -60,11 +69,9 @@ namespace FlowPath
                             known, StringComparison.OrdinalIgnoreCase))
                         longest = known;
                 }
-
-                original = original.Substring(longest.Length);
             }
 
-            return prefix + original;
+            return original.Substring(longest.Length);
         }
 
         // "<Sequence> - <Step> - ", leaving out an empty part.

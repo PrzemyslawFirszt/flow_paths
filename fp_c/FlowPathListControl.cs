@@ -285,7 +285,7 @@ namespace FlowPath
                         TreeNode step_node =
                             sequence_node.Nodes.Add(step.Name);
 
-                        foreach (string drawing in step.Drawings)
+                        foreach (DrawingItem drawing in step.Drawings)
                             AddDrawingNode(step_node, drawing);
                     }
                 }
@@ -341,7 +341,7 @@ namespace FlowPath
                             new StepItem { Name = step_node.Text };
 
                         foreach (TreeNode drawing_node in step_node.Nodes)
-                            step.Drawings.Add((string)drawing_node.Tag);
+                            step.Drawings.Add((DrawingItem)drawing_node.Tag);
 
                         sequence.Steps.Add(step);
                     }
@@ -437,15 +437,21 @@ namespace FlowPath
 
         private static TreeNode AddDrawingNode(
             TreeNode step_node,
-            string relative_path)
+            DrawingItem drawing)
         {
             TreeNode node =
-                step_node.Nodes.Add(Path.GetFileName(relative_path));
+                step_node.Nodes.Add(Path.GetFileName(drawing.Path));
 
-            node.Tag = relative_path;
-            node.ToolTipText = relative_path;
+            node.Tag = drawing;
+            node.ToolTipText = drawing.Path;
 
             return node;
+        }
+
+        // Path of a drawing node relative to the project folder.
+        private static string RelativePath(TreeNode node)
+        {
+            return ((DrawingItem)node.Tag).Path;
         }
 
         private static TreeNode GetAncestor(TreeNode node, int level)
@@ -523,7 +529,7 @@ namespace FlowPath
         private string GetFullPath(TreeNode node)
         {
             return Path.GetFullPath(
-                Path.Combine(folder, (string)node.Tag));
+                Path.Combine(folder, RelativePath(node)));
         }
 
         private void SetDirty(string path, bool value)
@@ -568,7 +574,7 @@ namespace FlowPath
 
                         dirty.TryGetValue(GetFullPath(node), out is_dirty);
 
-                        string text = Path.GetFileName((string)node.Tag) +
+                        string text = Path.GetFileName(RelativePath(node)) +
                             (is_dirty ? DIRTY_MARK : "");
 
                         if (node.Text != text)
@@ -763,13 +769,13 @@ namespace FlowPath
                     foreach (TreeNode drawing in step.Nodes)
                     {
                         string path = Path.GetFullPath(
-                            Path.Combine(folder, (string)drawing.Tag));
+                            Path.Combine(folder, RelativePath(drawing)));
 
                         if (File.Exists(path))
                             paths.Add(path);
                         else
                             missing.Add(
-                                Path.GetFileName((string)drawing.Tag));
+                                Path.GetFileName(RelativePath(drawing)));
                     }
                 }
             }
@@ -820,6 +826,13 @@ namespace FlowPath
                 return;
             }
 
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+
+            // Name of the drawing before the prefix is added.
+            string source = FlowPathSave.GetBaseName(
+                Path.GetFileNameWithoutExtension(doc.Name),
+                GetKnownPrefixes());
+
             // The plate has to match the file name, so place it first.
             if (!FlowPathHeader.Place(sequence, step))
                 return;
@@ -828,7 +841,10 @@ namespace FlowPath
                 sequence, step, GetKnownPrefixes());
 
             if (path != null)
-                AddDrawings(new[] { path });
+                AddDrawings(new[]
+                {
+                    new DrawingItem { Path = path, Source = source }
+                });
         }
 
         // Lists a saved drawing under the given sequence and step, creating
@@ -836,7 +852,8 @@ namespace FlowPath
         public void AddDrawingToStep(
             string sequence,
             string step,
-            string full_path)
+            string full_path,
+            string source)
         {
             sequence = sequence.Trim();
             step = step.Trim();
@@ -860,7 +877,10 @@ namespace FlowPath
             sequence_node.Expand();
             tree.SelectedNode = step_node;
 
-            AddDrawings(new[] { full_path });
+            AddDrawings(new[]
+            {
+                new DrawingItem { Path = full_path, Source = source }
+            });
         }
 
         private static TreeNode FindNode(TreeNodeCollection nodes, string name)
@@ -886,7 +906,10 @@ namespace FlowPath
         }
 
         // "<Sequence> - <Step> - " for every step in the list, so a file
-        // that already carries one is renamed instead of getting two.
+        // that already carries one is renamed instead of getting two. The
+        // prefixes of files already in the list are learned from their
+        // Source column, so they are still recognised after a step has
+        // been renamed or removed.
         public List<string> GetKnownPrefixes()
         {
             List<string> prefixes = new List<string>();
@@ -897,22 +920,59 @@ namespace FlowPath
                 {
                     prefixes.Add(
                         FlowPathSave.MakePrefix(sequence.Text, step.Text));
+
+                    foreach (TreeNode node in step.Nodes)
+                    {
+                        string learned = LearnPrefix((DrawingItem)node.Tag);
+
+                        if (learned != null &&
+                            !prefixes.Exists(p => string.Equals(
+                                p, learned,
+                                StringComparison.OrdinalIgnoreCase)))
+                            prefixes.Add(learned);
+                    }
                 }
             }
 
             return prefixes;
         }
 
+        // The prefix a listed file name has in front of its Source, or null.
+        private static string LearnPrefix(DrawingItem drawing)
+        {
+            if (string.IsNullOrEmpty(drawing.Source))
+                return null;
+
+            string name = Path.GetFileNameWithoutExtension(drawing.Path);
+
+            if (name.Length > drawing.Source.Length &&
+                name.EndsWith(
+                    drawing.Source, StringComparison.OrdinalIgnoreCase))
+                return name.Substring(
+                    0, name.Length - drawing.Source.Length);
+
+            return null;
+        }
+
         // Copies a source drawing to "<Sequence> - <Step> - <name>.dwg" in
         // the project folder. The copy is a separate file; the source is
-        // not changed. Returns the new path, or null if it can't be made.
-        private string CopyForStep(string source, TreeNode step_node)
+        // not changed. Returns the new file (full path) and the source name
+        // without any prefix.
+        private DrawingItem CopyForStep(string source, TreeNode step_node)
         {
+            List<string> known = GetKnownPrefixes();
+            string original = Path.GetFileNameWithoutExtension(source);
+
             string name = FlowPathSave.BuildName(
-                Path.GetFileNameWithoutExtension(source),
+                original,
                 step_node.Parent.Text,
                 step_node.Text,
-                GetKnownPrefixes());
+                known);
+
+            DrawingItem result = new DrawingItem
+            {
+                Source = FlowPathSave.GetBaseName(original, known)
+            };
 
             string target = Path.Combine(folder, name + ".dwg");
 
@@ -920,7 +980,10 @@ namespace FlowPath
                 Path.GetFullPath(source),
                 Path.GetFullPath(target),
                 StringComparison.OrdinalIgnoreCase))
-                return target;
+            {
+                result.Path = target;
+                return result;
+            }
 
             if (File.Exists(target))
             {
@@ -929,7 +992,8 @@ namespace FlowPath
                     "Already exists, linked without copying: " + name + ".dwg",
                     false);
 
-                return target;
+                result.Path = target;
+                return result;
             }
 
             File.Copy(source, target);
@@ -959,7 +1023,8 @@ namespace FlowPath
                     true);
             }
 
-            return target;
+            result.Path = target;
+            return result;
         }
 
         private void AddFiles()
@@ -989,7 +1054,7 @@ namespace FlowPath
                 return;
             }
 
-            List<string> copies = new List<string>();
+            List<DrawingItem> copies = new List<DrawingItem>();
 
             try
             {
@@ -1007,7 +1072,8 @@ namespace FlowPath
             ShowPendingNotes();
         }
 
-        private void AddDrawings(IEnumerable<string> full_paths)
+        // Lists drawings (full paths) under the selected step.
+        private void AddDrawings(IEnumerable<DrawingItem> drawings)
         {
             if (!CheckFolder())
                 return;
@@ -1022,14 +1088,20 @@ namespace FlowPath
 
             TreeNode last = null;
 
-            foreach (string full_path in full_paths)
+            foreach (DrawingItem drawing in drawings)
             {
-                string relative = MakeRelative(folder, full_path);
+                string relative = MakeRelative(folder, drawing.Path);
 
                 if (HasDrawing(step, relative))
                     continue;
 
-                last = AddDrawingNode(step, relative);
+                last = AddDrawingNode(
+                    step,
+                    new DrawingItem
+                    {
+                        Path = relative,
+                        Source = drawing.Source
+                    });
             }
 
             step.Expand();
@@ -1045,7 +1117,7 @@ namespace FlowPath
             foreach (TreeNode node in step.Nodes)
             {
                 if (string.Equals(
-                    (string)node.Tag, relative,
+                    RelativePath(node), relative,
                     StringComparison.OrdinalIgnoreCase))
                     return true;
             }
@@ -1124,7 +1196,7 @@ namespace FlowPath
                 return;
 
             string path = Path.GetFullPath(
-                Path.Combine(folder, (string)node.Tag));
+                Path.Combine(folder, RelativePath(node)));
 
             if (!File.Exists(path))
             {
