@@ -141,6 +141,13 @@ namespace FlowPath
             FlowPathHeader.Place();
         }
 
+        [CommandMethod("FPADDCURRENT")]
+        public static void AddCurrentToStep()
+        {
+            if (list_control != null)
+                list_control.AddCurrentDrawing();
+        }
+
         [CommandMethod("FPSAVE")]
         public static void SaveWithSequenceStep()
         {

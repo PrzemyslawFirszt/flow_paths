@@ -7,30 +7,92 @@ using System.IO;
 
 namespace FlowPath
 {
-    // Saves the drawing as "<Sequence> - <Step> - <file name>.dwg".
+    // Naming and saving of drawings as "<Sequence> - <Step> - <name>.dwg".
     public static class FlowPathSave
     {
         private const string SEPARATOR = " - ";
 
-        public static void SaveWithSequenceStep()
+        // Saves with the Sequence and Step typed in the palette.
+        public static string SaveWithSequenceStep()
+        {
+            return SaveWithSequenceStep(
+                FlowPathSettings.Sequence,
+                FlowPathSettings.Step,
+                null);
+        }
+
+        // File name (without extension) for a drawing that belongs to the
+        // given sequence and step. A prefix already present in
+        // known_prefixes (see MakePrefix) is replaced, not stacked.
+        public static string BuildName(
+            string original,
+            string sequence,
+            string step,
+            IEnumerable<string> known_prefixes)
+        {
+            string prefix = MakePrefix(sequence, step);
+
+            if (original.StartsWith(
+                prefix, StringComparison.OrdinalIgnoreCase))
+                return original;
+
+            if (known_prefixes != null)
+            {
+                string longest = "";
+
+                foreach (string known in known_prefixes)
+                {
+                    if (known.Length > longest.Length &&
+                        original.StartsWith(
+                            known, StringComparison.OrdinalIgnoreCase))
+                        longest = known;
+                }
+
+                original = original.Substring(longest.Length);
+            }
+
+            return prefix + original;
+        }
+
+        // "<Sequence> - <Step> - ", leaving out an empty part.
+        public static string MakePrefix(string sequence, string step)
+        {
+            List<string> parts = new List<string>();
+
+            sequence = Clean(sequence);
+            step = Clean(step);
+
+            if (sequence.Length > 0)
+                parts.Add(sequence);
+
+            if (step.Length > 0)
+                parts.Add(step);
+
+            return string.Join(SEPARATOR, parts) + SEPARATOR;
+        }
+
+        // Saves the active drawing as "<Sequence> - <Step> - <name>.dwg".
+        // Returns the saved path, or null if nothing was saved.
+        public static string SaveWithSequenceStep(
+            string sequence_text,
+            string step_text,
+            IEnumerable<string> known_prefixes)
         {
             Document doc =
                 Application.DocumentManager.MdiActiveDocument;
 
             if (doc == null)
-                return;
+                return null;
 
             Editor editor = doc.Editor;
 
-            string sequence = Clean(FlowPathSettings.Sequence);
-            string step = Clean(FlowPathSettings.Step);
-
-            if (sequence.Length == 0 && step.Length == 0)
+            if (Clean(sequence_text).Length == 0 &&
+                Clean(step_text).Length == 0)
             {
                 editor.WriteMessage(
                     "\nEnter Sequence and/or Step in the Flow Path palette first.");
 
-                return;
+                return null;
             }
 
             string folder;
@@ -45,24 +107,11 @@ namespace FlowPath
                     Application.GetSystemVariable("SAVEFILEPATH"));
             }
 
-            string original = Path.GetFileNameWithoutExtension(doc.Name);
-
-            // Avoid stacking the prefix when the drawing was already
-            // saved with it.
-            List<string> parts = new List<string>();
-
-            if (sequence.Length > 0)
-                parts.Add(sequence);
-
-            if (step.Length > 0)
-                parts.Add(step);
-
-            string prefix = string.Join(SEPARATOR, parts) + SEPARATOR;
-
-            string name = original.StartsWith(
-                prefix, StringComparison.OrdinalIgnoreCase)
-                ? original
-                : prefix + original;
+            string name = BuildName(
+                Path.GetFileNameWithoutExtension(doc.Name),
+                sequence_text,
+                step_text,
+                known_prefixes);
 
             string path = Path.Combine(folder, name + ".dwg");
 
@@ -88,7 +137,7 @@ namespace FlowPath
                     answer.StringResult != "Yes")
                 {
                     editor.WriteMessage("\nNot saved.");
-                    return;
+                    return null;
                 }
             }
 
@@ -97,13 +146,19 @@ namespace FlowPath
                 // Already has the target name: a plain save is enough.
                 doc.Editor.Command("_.QSAVE");
                 editor.WriteMessage("\nSaved as " + path);
-                return;
+                return path;
             }
 
             if (SaveAs(doc, path))
+            {
                 editor.WriteMessage("\nSaved as " + path);
-            else
-                editor.WriteMessage("\nSave failed; the drawing was not renamed.");
+                return path;
+            }
+
+            editor.WriteMessage(
+                "\nSave failed; the drawing was not renamed.");
+
+            return null;
         }
 
         // Runs SAVEAS so the open drawing takes the new name
@@ -167,7 +222,7 @@ namespace FlowPath
         }
 
         // Removes characters that are not allowed in file names.
-        private static string Clean(string text)
+        internal static string Clean(string text)
         {
             text = text.Trim();
 

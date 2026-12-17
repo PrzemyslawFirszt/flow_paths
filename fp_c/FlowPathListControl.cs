@@ -63,11 +63,11 @@ namespace FlowPath
             AddButton(toolbar, "Add Step", AddStep,
                 "Add a step to the selected sequence");
 
-            AddButton(toolbar, "Add Current", AddCurrentDrawing,
-                "Add the active drawing to the selected step");
+            AddButton(toolbar, "Add Current", RequestAddCurrent,
+                "Save the active drawing as Sequence - Step - name and add it to the selected step");
 
             AddButton(toolbar, "Add Files...", AddFiles,
-                "Add DWG files to the selected step");
+                "Copy DWG files to Sequence - Step - name and add them to the selected step");
 
             AddButton(toolbar, "Up", () => Move(-1),
                 "Move the selected item up (or drag and drop)");
@@ -375,7 +375,8 @@ namespace FlowPath
             Save();
         }
 
-        private void AddCurrentDrawing()
+        // Button: SAVEAS has to run as a command, so start FPADDCURRENT.
+        private void RequestAddCurrent()
         {
             Document doc = AcApp.DocumentManager.MdiActiveDocument;
 
@@ -385,7 +386,99 @@ namespace FlowPath
                 return;
             }
 
-            AddDrawings(new[] { doc.Name });
+            string sequence;
+            string step;
+
+            if (!TryGetSelectedStep(out sequence, out step))
+            {
+                ShowStatus("Select a step first.", true);
+                return;
+            }
+
+            doc.SendStringToExecute(
+                "\x03\x03_FPADDCURRENT ", true, false, false);
+        }
+
+        // Runs as the FPADDCURRENT command: saves the active drawing
+        // under "<Sequence> - <Step> - <name>.dwg" and lists that file
+        // under the selected step. The original file is left as it was.
+        public void AddCurrentDrawing()
+        {
+            string sequence;
+            string step;
+
+            if (!TryGetSelectedStep(out sequence, out step))
+            {
+                ShowStatus("Select a step first.", true);
+                return;
+            }
+
+            string path = FlowPathSave.SaveWithSequenceStep(
+                sequence, step, GetKnownPrefixes());
+
+            if (path != null)
+                AddDrawings(new[] { path });
+        }
+
+        private bool TryGetSelectedStep(out string sequence, out string step)
+        {
+            TreeNode step_node = GetAncestor(tree.SelectedNode, LEVEL_STEP);
+
+            sequence = step_node != null ? step_node.Parent.Text : null;
+            step = step_node != null ? step_node.Text : null;
+
+            return step_node != null;
+        }
+
+        // "<Sequence> - <Step> - " for every step in the list, so a file
+        // that already carries one is renamed instead of getting two.
+        private List<string> GetKnownPrefixes()
+        {
+            List<string> prefixes = new List<string>();
+
+            foreach (TreeNode sequence in tree.Nodes)
+            {
+                foreach (TreeNode step in sequence.Nodes)
+                {
+                    prefixes.Add(
+                        FlowPathSave.MakePrefix(sequence.Text, step.Text));
+                }
+            }
+
+            return prefixes;
+        }
+
+        // Copies a source drawing to "<Sequence> - <Step> - <name>.dwg" in
+        // the project folder. The copy is a separate file; the source is
+        // not changed. Returns the new path, or null if it can't be made.
+        private string CopyForStep(string source, TreeNode step_node)
+        {
+            string name = FlowPathSave.BuildName(
+                Path.GetFileNameWithoutExtension(source),
+                step_node.Parent.Text,
+                step_node.Text,
+                GetKnownPrefixes());
+
+            string target = Path.Combine(folder, name + ".dwg");
+
+            if (string.Equals(
+                Path.GetFullPath(source),
+                Path.GetFullPath(target),
+                StringComparison.OrdinalIgnoreCase))
+                return target;
+
+            if (File.Exists(target))
+            {
+                // Never overwrite; use the existing file.
+                ShowStatus(
+                    "Already exists, linked without copying: " + name + ".dwg");
+
+                return target;
+            }
+
+            File.Copy(source, target);
+
+            return target;
         }
 
         private void AddFiles()
@@ -401,8 +494,34 @@ namespace FlowPath
                 dialog.InitialDirectory = folder;
 
                 if (dialog.ShowDialog() == DialogResult.OK)
-                    AddDrawings(dialog.FileNames);
+                    AddCopies(dialog.FileNames);
             }
+        }
+
+        private void AddCopies(IEnumerable<string> sources)
+        {
+            TreeNode step = GetAncestor(tree.SelectedNode, LEVEL_STEP);
+
+            if (step == null)
+            {
+                ShowStatus("Select a step first.", true);
+                return;
+            }
+
+            List<string> copies = new List<string>();
+
+            try
+            {
+                foreach (string source in sources)
+                    copies.Add(CopyForStep(source, step));
+            }
+            catch (Exception ex)
+            {
+                ShowStatus("Could not copy: " + ex.Message, true);
+            }
+
+            if (copies.Count > 0)
+                AddDrawings(copies);
         }
 
         private void AddDrawings(IEnumerable<string> full_paths)
