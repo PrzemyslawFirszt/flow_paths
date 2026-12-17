@@ -213,48 +213,50 @@ namespace FlowPath
                 if (!block_table.Has(FlowPathNames.HEADER_BLOCK))
                     return false;
 
-                ObjectId definition_id =
-                    block_table[FlowPathNames.HEADER_BLOCK];
+                BlockTableRecord definition =
+                    (BlockTableRecord)tr.GetObject(
+                        block_table[FlowPathNames.HEADER_BLOCK],
+                        OpenMode.ForRead);
 
-                // Look in the current space first.
-                List<ObjectId> spaces = new List<ObjectId>();
-
-                spaces.Add(IsLayout()
+                // The plate in the current space wins; otherwise any plate.
+                ObjectId current_space = IsLayout()
                     ? GetCurrentLayoutSpaceId(tr)
-                    : db.CurrentSpaceId);
+                    : db.CurrentSpaceId;
 
-                foreach (ObjectId id in block_table)
+                BlockReference found = null;
+
+                foreach (ObjectId id in
+                    definition.GetBlockReferenceIds(true, true))
                 {
-                    if (!spaces.Contains(id))
-                        spaces.Add(id);
-                }
-
-                foreach (ObjectId space_id in spaces)
-                {
-                    BlockTableRecord space =
-                        (BlockTableRecord)tr.GetObject(
-                            space_id, OpenMode.ForRead);
-
-                    if (!space.IsLayout)
+                    if (id.IsErased)
                         continue;
 
-                    foreach (ObjectId id in space)
-                    {
-                        BlockReference reference =
-                            tr.GetObject(id, OpenMode.ForRead)
-                            as BlockReference;
+                    BlockReference reference =
+                        tr.GetObject(id, OpenMode.ForRead)
+                        as BlockReference;
 
-                        if (reference == null ||
-                            reference.BlockTableRecord != definition_id)
-                            continue;
+                    if (reference == null)
+                        continue;
 
-                        ReadAttributes(tr, reference);
+                    BlockTableRecord owner =
+                        (BlockTableRecord)tr.GetObject(
+                            reference.OwnerId, OpenMode.ForRead);
 
-                        return true;
-                    }
+                    if (!owner.IsLayout)
+                        continue;
+
+                    found = reference;
+
+                    if (reference.OwnerId == current_space)
+                        break;
                 }
 
-                return false;
+                if (found == null)
+                    return false;
+
+                ReadAttributes(tr, found);
+
+                return true;
             }
         }
 
@@ -324,16 +326,26 @@ namespace FlowPath
             BlockTableRecord space,
             ObjectId definition_id)
         {
+            BlockTableRecord definition =
+                (BlockTableRecord)tr.GetObject(
+                    definition_id, OpenMode.ForRead);
+
+            // Asks the block for its references instead of scanning the
+            // whole space (a model space can hold thousands of objects).
             List<ObjectId> old = new List<ObjectId>();
 
-            foreach (ObjectId id in space)
+            foreach (ObjectId id in
+                definition.GetBlockReferenceIds(true, true))
             {
+                if (id.IsErased)
+                    continue;
+
                 BlockReference reference =
                     tr.GetObject(id, OpenMode.ForRead)
                     as BlockReference;
 
                 if (reference != null &&
-                    reference.BlockTableRecord == definition_id)
+                    reference.OwnerId == space.ObjectId)
                     old.Add(id);
             }
 
