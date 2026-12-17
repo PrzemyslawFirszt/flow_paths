@@ -3,6 +3,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace FlowPath
 {
@@ -111,6 +112,44 @@ namespace FlowPath
             }
         }
 
+        // Change this when the drawing code of the highlight changes (the
+        // layers, colours and flags of the states are covered by the stamp
+        // itself). Drawings are then refreshed the next time a state is used.
+        private const int GEOMETRY_VERSION = 1;
+
+        private static string definition_stamp;
+
+        // Stored in the block definition. A definition with another stamp
+        // was built by a different version and is rebuilt.
+        private static string GetDefinitionStamp()
+        {
+            if (definition_stamp != null)
+                return definition_stamp;
+
+            StringBuilder text = new StringBuilder();
+
+            foreach (FlowPathState state in FlowPathStates.All)
+            {
+                text.Append(state.Code).Append('|')
+                    .Append(state.FillLayer).Append('|')
+                    .Append(state.OutlineLayer).Append('|')
+                    .Append(state.Striped).Append('|')
+                    .Append(state.Split).Append('|')
+                    .Append(state.RequiresText).Append(';');
+            }
+
+            // FNV-1a hash: stable between runs.
+            uint hash = 2166136261;
+
+            foreach (char c in text.ToString())
+                hash = (hash ^ c) * 16777619;
+
+            definition_stamp =
+                "FlowPath " + GEOMETRY_VERSION + " " + hash.ToString("x8");
+
+            return definition_stamp;
+        }
+
         private static ObjectId GetOrCreateDefinition(
             Transaction tr,
             Database db,
@@ -130,7 +169,15 @@ namespace FlowPath
                 definition_id = block_table[block_name];
 
                 definition = (BlockTableRecord)tr.GetObject(
-                    definition_id, OpenMode.ForWrite);
+                    definition_id, OpenMode.ForRead);
+
+                // Already built by this version of the plugin: reuse it.
+                // Rebuilding on every pick would regenerate every highlight
+                // in the drawing and leave erased objects behind.
+                if (definition.Comments == GetDefinitionStamp())
+                    return definition_id;
+
+                definition.UpgradeOpen();
 
                 // Refresh existing geometry while preserving
                 // the attribute definition and its references.
@@ -169,6 +216,8 @@ namespace FlowPath
             }
 
             CreateDefinitionGeometry(tr, definition, state);
+
+            definition.Comments = GetDefinitionStamp();
 
             if (RequiresText(state) &&
                 !HasAttributeDefinition(tr, definition))
