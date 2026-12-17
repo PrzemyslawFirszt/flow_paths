@@ -12,6 +12,7 @@ namespace FlowPath
     {
         private static PaletteSet palette;
         private static FlowPathControl control;
+        private static FlowPathListControl list_control;
         public void Initialize()
         {
             try
@@ -29,6 +30,9 @@ namespace FlowPath
 
                         if (control != null)
                             control.SyncLineWidth();
+
+                        if (list_control != null)
+                            list_control.ReloadForActiveDocument();
                     };
 
                 ShowPalette();
@@ -103,6 +107,15 @@ namespace FlowPath
                 palette.MinimumSize = new Size(350, 400);
                 palette.Size = new Size(500, 1100);
                 palette.Add("Legend", control);
+
+                list_control = new FlowPathListControl();
+
+                // Selecting a node fills Sequence / Step in the Legend tab.
+                list_control.SelectionApplied +=
+                    () => control.RefreshHeader();
+
+                palette.Add("Sequences", list_control);
+                list_control.ReloadForActiveDocument();
             }
 
             palette.Visible = true;
