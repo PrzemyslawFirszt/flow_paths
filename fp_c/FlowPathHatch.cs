@@ -1,4 +1,3 @@
-using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using System;
@@ -305,7 +304,7 @@ namespace FlowPath
             }
         }
 
-        private static Polyline CreateRectangle(
+        internal static Polyline CreateRectangle(
             double x,
             double y,
             double width,
@@ -379,9 +378,7 @@ namespace FlowPath
             Polyline outline = CreateRectangle(
                 0, 0, 1, 1);
 
-            outline.Layer = layer;
-            outline.ColorIndex = 256;
-            outline.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(outline, layer);
             outline.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(outline);
@@ -401,9 +398,7 @@ namespace FlowPath
                 new Point3d(x1, y1, 0),
                 new Point3d(x2, y2, 0));
 
-            border.Layer = layer;
-            border.ColorIndex = 256;
-            border.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(border, layer);
             border.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(border);
@@ -436,9 +431,7 @@ namespace FlowPath
                     new Point3d(x1, y1, 0),
                     new Point3d(x2, y2, 0));
 
-                line.Layer = layer;
-                line.ColorIndex = 256;
-                line.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+                FlowPathStyle.SetOpaque(line, layer);
 
                 definition.AppendEntity(line);
                 tr.AddNewlyCreatedDBObject(line, true);
@@ -513,9 +506,7 @@ namespace FlowPath
             attribute.TextString = "";
             attribute.Position = new Point3d(0, 1.15, 0);
             attribute.Height = 0.15;
-            attribute.Layer = FlowPathColours.VIOLET_LAYER;
-            attribute.ColorIndex = 256;
-            attribute.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(attribute, FlowPathColours.VIOLET_LAYER);
             attribute.Invisible = false;
             attribute.Constant = false;
             attribute.Verifiable = false;

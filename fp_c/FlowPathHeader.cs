@@ -1,5 +1,4 @@
 using Autodesk.AutoCAD.ApplicationServices;
-using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
@@ -387,21 +386,8 @@ namespace FlowPath
                 0, -height, width, height,
                 FlowPathColours.CYAN_LAYER);
 
-            Polyline border = new Polyline(4);
-
-            border.AddVertexAt(0,
-                new Point2d(0, -height), 0, 0, 0);
-
-            border.AddVertexAt(1,
-                new Point2d(width, -height), 0, 0, 0);
-
-            border.AddVertexAt(2,
-                new Point2d(width, 0), 0, 0, 0);
-
-            border.AddVertexAt(3,
-                new Point2d(0, 0), 0, 0, 0);
-
-            border.Closed = true;
+            Polyline border = FlowPathHatch.CreateRectangle(
+                0, -height, width, height);
 
             Style(border);
             border.LineWeight = LineWeight.LineWeight050;
@@ -541,10 +527,7 @@ namespace FlowPath
         // Blue, opaque regardless of the layer transparency.
         private static void Style(Entity entity)
         {
-            entity.Layer = FlowPathColours.BLUE_LAYER;
-            entity.ColorIndex = 256;
-            entity.Transparency =
-                new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(entity, FlowPathColours.BLUE_LAYER);
         }
 
         private static ObjectId GetCurrentLayoutSpaceId(Transaction tr)
