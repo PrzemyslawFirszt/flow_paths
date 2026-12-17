@@ -1,4 +1,5 @@
 using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -20,7 +21,20 @@ namespace FlowPath
         private readonly Label status;
         private readonly ToolTip tooltips;
 
+        // The list file in use and its folder (the project folder).
+        private string csv_path;
         private string folder;
+
+        // Set by "Load Project": keeps that list in use whichever
+        // drawing is active, until another project is loaded.
+        private string pinned_csv;
+
+        // Unsaved-changes state of open drawings, keyed by full path.
+        private readonly Dictionary<string, bool> dirty =
+            new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly Timer dirty_timer = new Timer { Interval = 1000 };
+
         private bool loading;
         private TreeNode hover_node;
 
@@ -49,54 +63,46 @@ namespace FlowPath
 
             tooltips = new ToolTip();
 
-            FlowLayoutPanel toolbar = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                WrapContents = true,
-                Padding = new Padding(2)
-            };
+            // Row 1: add. Row 2: edit the list. Equal sizes, full width.
+            TableLayoutPanel toolbar = CreateGrid(4, 2, DockStyle.Top);
 
-            // Row 1: add. Row 2: edit the list.
-            AddButton(toolbar, "Add Sequence", AddSequence,
+            AddButton(toolbar, 0, 0, "Add Sequence", AddSequence,
                 "Add a new sequence");
 
-            AddButton(toolbar, "Add Step", AddStep,
+            AddButton(toolbar, 1, 0, "Add Step", AddStep,
                 "Add a step to the selected sequence");
 
-            AddButton(toolbar, "Add Current", RequestAddCurrent,
+            AddButton(toolbar, 2, 0, "Add Current", RequestAddCurrent,
                 "Save the active drawing as Sequence - Step - name and add it to the selected step");
 
-            toolbar.SetFlowBreak(
-                AddButton(toolbar, "Add Files...", AddFiles,
-                    "Copy DWG files to Sequence - Step - name and add them to the selected step"),
-                true);
+            AddButton(toolbar, 3, 0, "Add Files...", AddFiles,
+                "Copy DWG files to Sequence - Step - name and add them to the selected step");
 
-            AddButton(toolbar, "Open", OpenSelected,
+            AddButton(toolbar, 0, 1, "Open", OpenSelected,
                 "Open the selected drawing (or double-click it)");
 
-            AddButton(toolbar, "Up", () => Move(-1),
+            AddButton(toolbar, 1, 1, "Up", () => Move(-1),
                 "Move the selected item up (or drag and drop)");
 
-            AddButton(toolbar, "Down", () => Move(1),
+            AddButton(toolbar, 2, 1, "Down", () => Move(1),
                 "Move the selected item down (or drag and drop)");
 
-            AddButton(toolbar, "Remove", RemoveSelected,
+            AddButton(toolbar, 3, 1, "Remove", RemoveSelected,
                 "Remove the selected item from the list");
 
-            // Bottom of the form: refresh and print.
-            FlowLayoutPanel bottom = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Bottom,
-                AutoSize = true,
-                WrapContents = true,
-                Padding = new Padding(2)
-            };
+            // Bottom of the form: project, save, refresh and print.
+            TableLayoutPanel bottom = CreateGrid(2, 2, DockStyle.Bottom);
 
-            AddButton(bottom, "Refresh", () => Reload(true),
+            AddButton(bottom, 0, 0, "Load Project...", LoadProject,
+                "Open a Sequences CSV file (works without a saved drawing)");
+
+            AddButton(bottom, 1, 0, "Save All", RequestSaveAll,
+                "Save every open drawing of the list that has unsaved changes (*)");
+
+            AddButton(bottom, 0, 1, "Refresh", () => Reload(true),
                 "Re-read the list file");
 
-            AddButton(bottom, "Print All", RequestPrintAll,
+            AddButton(bottom, 1, 1, "Print All", RequestPrintAll,
                 "Print every drawing to PDF in the order shown (command FPPRINTALL)");
 
             // Fill is added first so it is docked last; the status line
@@ -134,10 +140,53 @@ namespace FlowPath
             tree.DragDrop += OnDragDrop;
 
             ShowStatus("");
+
+            AcApp.DocumentManager.DocumentToBeDeactivated +=
+                OnDocumentToBeDeactivated;
+
+            AcApp.DocumentManager.DocumentDestroyed += OnDocumentDestroyed;
+
+            dirty_timer.Tick += (s, e) =>
+            {
+                if (Visible)
+                    UpdateDirtyMarks();
+            };
+
+            dirty_timer.Start();
+        }
+
+        private const int BUTTON_ROW_HEIGHT = 30;
+
+        // A grid of equal-sized cells that fills the palette width.
+        private static TableLayoutPanel CreateGrid(
+            int columns,
+            int rows,
+            DockStyle dock)
+        {
+            TableLayoutPanel grid = new TableLayoutPanel
+            {
+                Dock = dock,
+                ColumnCount = columns,
+                RowCount = rows,
+                Height = rows * BUTTON_ROW_HEIGHT + 4,
+                Padding = new Padding(2)
+            };
+
+            for (int i = 0; i < columns; i++)
+                grid.ColumnStyles.Add(
+                    new ColumnStyle(SizeType.Percent, 100f / columns));
+
+            for (int i = 0; i < rows; i++)
+                grid.RowStyles.Add(
+                    new RowStyle(SizeType.Percent, 100f / rows));
+
+            return grid;
         }
 
         private Button AddButton(
-            FlowLayoutPanel toolbar,
+            TableLayoutPanel grid,
+            int column,
+            int row,
             string text,
             Action action,
             string tip)
@@ -145,14 +194,14 @@ namespace FlowPath
             Button button = new Button
             {
                 Text = text,
-                AutoSize = true,
+                Dock = DockStyle.Fill,
                 Margin = new Padding(2)
             };
 
             button.Click += (s, e) => action();
 
             tooltips.SetToolTip(button, tip);
-            toolbar.Controls.Add(button);
+            grid.Controls.Add(button, column, row);
 
             return button;
         }
@@ -160,7 +209,14 @@ namespace FlowPath
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+                dirty_timer.Dispose();
                 tooltips.Dispose();
+
+                AcApp.DocumentManager.DocumentToBeDeactivated -=
+                    OnDocumentToBeDeactivated;
+
+                AcApp.DocumentManager.DocumentDestroyed -=
+                    OnDocumentDestroyed;
 
             base.Dispose(disposing);
         }
@@ -177,15 +233,17 @@ namespace FlowPath
         {
             Document doc = AcApp.DocumentManager.MdiActiveDocument;
 
-            string new_folder =
-                doc != null && doc.IsNamedDrawing
-                    ? Path.GetDirectoryName(doc.Name)
-                    : null;
+            string new_csv = pinned_csv;
 
-            if (!force && new_folder == folder && tree.Nodes.Count > 0)
+            if (new_csv == null && doc != null && doc.IsNamedDrawing)
+                new_csv = FlowPathList.GetFilePath(
+                    Path.GetDirectoryName(doc.Name));
+
+            if (!force && new_csv == csv_path && tree.Nodes.Count > 0)
                 return;
 
-            folder = new_folder;
+            csv_path = new_csv;
+            folder = new_csv != null ? Path.GetDirectoryName(new_csv) : null;
 
             loading = true;
 
@@ -195,12 +253,12 @@ namespace FlowPath
 
                 if (folder == null)
                 {
-                    ShowStatus("Save the drawing to use the list.");
+                    ShowStatus("Save the drawing or use Load Project to use the list.");
                     return;
                 }
 
                 foreach (SequenceItem sequence in
-                    FlowPathList.Load(FlowPathList.GetFilePath(folder)))
+                    FlowPathList.Load(csv_path))
                 {
                     TreeNode sequence_node =
                         tree.Nodes.Add(sequence.Name);
@@ -217,7 +275,8 @@ namespace FlowPath
 
                 tree.ExpandAll();
 
-                ShowStatus(FlowPathList.GetFilePath(folder));
+                ShowStatus(csv_path);
+                UpdateDirtyMarks();
             }
             catch (Exception ex)
             {
@@ -258,9 +317,9 @@ namespace FlowPath
                 }
 
                 FlowPathList.Save(
-                    FlowPathList.GetFilePath(folder), items);
+                    csv_path, items);
 
-                ShowStatus(FlowPathList.GetFilePath(folder));
+                ShowStatus(csv_path);
             }
             catch (Exception ex)
             {
@@ -334,9 +393,189 @@ namespace FlowPath
             if (folder != null)
                 return true;
 
-            ShowStatus("Save the drawing to use the list.", true);
+            ShowStatus("Save the drawing or use Load Project to use the list.", true);
 
             return false;
+        }
+
+        // ---- Project and unsaved-changes marks ----------------------
+
+        private const string DIRTY_MARK = " *";
+
+        private void LoadProject()
+        {
+            using (OpenFileDialog dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Load project (Sequences CSV)";
+                dialog.Filter = "Sequences list (*.csv)|*.csv";
+                dialog.CheckFileExists = true;
+
+                if (folder != null)
+                    dialog.InitialDirectory = folder;
+
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                pinned_csv = dialog.FileName;
+            }
+
+            Reload(true);
+        }
+
+        // Full path of a drawing node.
+        private string GetFullPath(TreeNode node)
+        {
+            return Path.GetFullPath(
+                Path.Combine(folder, (string)node.Tag));
+        }
+
+        private void SetDirty(string path, bool value)
+        {
+            if (!string.IsNullOrEmpty(path))
+                dirty[path] = value;
+        }
+
+        // The palette cannot be told when a drawing changes, so the
+        // active drawing's DBMOD is sampled; other drawings keep the
+        // value they had when they were last active.
+        private void SampleActiveDocument()
+        {
+            try
+            {
+                Document active = AcApp.DocumentManager.MdiActiveDocument;
+
+                if (active != null && active.IsNamedDrawing)
+                    SetDirty(
+                        active.Name,
+                        Convert.ToInt32(
+                            AcApp.GetSystemVariable("DBMOD")) != 0);
+            }
+            catch
+            {
+                // AutoCAD is busy or closing; try again on the next tick.
+            }
+        }
+
+        private void UpdateDirtyMarks()
+        {
+            if (folder == null)
+                return;
+
+            SampleActiveDocument();
+
+            foreach (TreeNode sequence in tree.Nodes)
+                foreach (TreeNode step in sequence.Nodes)
+                    foreach (TreeNode node in step.Nodes)
+                    {
+                        bool is_dirty;
+
+                        dirty.TryGetValue(GetFullPath(node), out is_dirty);
+
+                        string text = Path.GetFileName((string)node.Tag) +
+                            (is_dirty ? DIRTY_MARK : "");
+
+                        if (node.Text != text)
+                            node.Text = text;
+                    }
+        }
+
+        private void OnDocumentToBeDeactivated(
+            object sender, DocumentCollectionEventArgs e)
+        {
+            SampleActiveDocument();
+        }
+
+        private void OnDocumentDestroyed(
+            object sender, DocumentDestroyedEventArgs e)
+        {
+            dirty.Remove(e.FileName);
+        }
+
+        private void RequestSaveAll()
+        {
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+
+            if (doc == null)
+                return;
+
+            doc.SendStringToExecute(
+                "\x03\x03_FPSAVEALL ", true, false, false);
+        }
+
+        // Saves every open drawing of the list that has unsaved changes.
+        // Runs inside the FPSAVEALL command.
+        public void SaveAll()
+        {
+            if (folder == null)
+            {
+                ShowStatus("Load a project first.", true);
+                return;
+            }
+
+            SampleActiveDocument();
+
+            HashSet<string> listed =
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (TreeNode sequence in tree.Nodes)
+                foreach (TreeNode step in sequence.Nodes)
+                    foreach (TreeNode node in step.Nodes)
+                        listed.Add(GetFullPath(node));
+
+            DocumentCollection documents = AcApp.DocumentManager;
+            Document active = documents.MdiActiveDocument;
+
+            int saved = 0;
+            List<string> failed = new List<string>();
+
+            foreach (Document doc in documents)
+            {
+                bool is_dirty;
+
+                if (!doc.IsNamedDrawing ||
+                    doc.IsReadOnly ||
+                    !listed.Contains(doc.Name) ||
+                    !dirty.TryGetValue(doc.Name, out is_dirty) ||
+                    !is_dirty)
+                    continue;
+
+                try
+                {
+                    if (doc == active)
+                    {
+                        doc.Editor.Command("_.QSAVE");
+                    }
+                    else
+                    {
+                        using (doc.LockDocument())
+                        {
+                            doc.Database.SaveAs(
+                                doc.Name,
+                                true,
+                                DwgVersion.Current,
+                                doc.Database.SecurityParameters);
+                        }
+                    }
+
+                    SetDirty(doc.Name, false);
+                    saved++;
+                }
+                catch (Exception ex)
+                {
+                    failed.Add(Path.GetFileName(doc.Name) +
+                        " (" + ex.Message + ")");
+                }
+            }
+
+            UpdateDirtyMarks();
+
+            if (failed.Count > 0)
+                ShowStatus(
+                    "Could not save: " + string.Join(", ", failed), true);
+            else
+                ShowStatus(saved == 0
+                    ? "Nothing to save."
+                    : "Saved " + saved + " drawing(s).");
         }
 
         // ---- Buttons ------------------------------------------------
@@ -414,7 +653,7 @@ namespace FlowPath
 
             if (folder == null)
             {
-                ShowStatus("Save the drawing to use the list.", true);
+                ShowStatus("Save the drawing or use Load Project to use the list.", true);
                 return paths;
             }
 
@@ -430,7 +669,8 @@ namespace FlowPath
                         if (File.Exists(path))
                             paths.Add(path);
                         else
-                            missing.Add(drawing.Text);
+                            missing.Add(
+                                Path.GetFileName((string)drawing.Tag));
                     }
                 }
             }

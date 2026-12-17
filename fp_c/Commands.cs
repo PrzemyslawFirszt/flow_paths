@@ -175,6 +175,15 @@ namespace FlowPath
             FlowPathSave.SaveWithSequenceStep();
         }
 
+        // Saves the open drawings of the Sequences list that have
+        // unsaved changes.
+        [CommandMethod("FPSAVEALL", CommandFlags.Session)]
+        public static void SaveAllListed()
+        {
+            if (list_control != null)
+                list_control.SaveAll();
+        }
+
         // Prints every drawing in the Sequences tab, in tree order.
         [CommandMethod("FPPRINTALL", CommandFlags.Session)]
         public static void PrintAll()
