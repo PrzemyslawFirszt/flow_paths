@@ -87,7 +87,7 @@ namespace FlowPath
             tooltips = new ToolTip();
 
             // Row 1: add. Row 2: edit the list. Equal sizes, full width.
-            TableLayoutPanel toolbar = CreateGrid(4, 2, DockStyle.Top);
+            TableLayoutPanel toolbar = FlowPathUi.CreateGrid(4, 2, DockStyle.Top);
 
             AddButton(toolbar, 0, 0, "Add Sequence", AddSequence,
                 "Add a new sequence");
@@ -114,7 +114,7 @@ namespace FlowPath
                 "Remove the selected item from the list");
 
             // Bottom of the form: project, save, refresh and print.
-            TableLayoutPanel bottom = CreateGrid(2, 2, DockStyle.Bottom);
+            TableLayoutPanel bottom = FlowPathUi.CreateGrid(2, 2, DockStyle.Bottom);
 
             AddButton(bottom, 0, 0, "Load Project...", LoadProject,
                 "Open a Sequences CSV file (works without a saved drawing)");
@@ -178,34 +178,6 @@ namespace FlowPath
             dirty_timer.Start();
         }
 
-        private const int BUTTON_ROW_HEIGHT = 30;
-
-        // A grid of equal-sized cells that fills the palette width.
-        private static TableLayoutPanel CreateGrid(
-            int columns,
-            int rows,
-            DockStyle dock)
-        {
-            TableLayoutPanel grid = new TableLayoutPanel
-            {
-                Dock = dock,
-                ColumnCount = columns,
-                RowCount = rows,
-                Height = rows * BUTTON_ROW_HEIGHT + 4,
-                Padding = new Padding(2)
-            };
-
-            for (int i = 0; i < columns; i++)
-                grid.ColumnStyles.Add(
-                    new ColumnStyle(SizeType.Percent, 100f / columns));
-
-            for (int i = 0; i < rows; i++)
-                grid.RowStyles.Add(
-                    new RowStyle(SizeType.Percent, 100f / rows));
-
-            return grid;
-        }
-
         private Button AddButton(
             TableLayoutPanel grid,
             int column,
@@ -214,19 +186,8 @@ namespace FlowPath
             Action action,
             string tip)
         {
-            Button button = new Button
-            {
-                Text = text,
-                Dock = DockStyle.Fill,
-                Margin = new Padding(2)
-            };
-
-            button.Click += (s, e) => action();
-
-            tooltips.SetToolTip(button, tip);
-            grid.Controls.Add(button, column, row);
-
-            return button;
+            return FlowPathUi.AddButton(
+                grid, tooltips, column, row, text, action, tip);
         }
 
         protected override void Dispose(bool disposing)

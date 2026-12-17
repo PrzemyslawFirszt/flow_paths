@@ -70,71 +70,6 @@ namespace FlowPath
             command_bar.RowStyles.Add(
                 new RowStyle(SizeType.Absolute, 36));
 
-            Button btn_save = new Button
-            {
-                Text = "Save As Sequence - Step",
-                Dock = DockStyle.Fill
-            };
-
-            btn_save.Click += (s, e) =>
-                FlowPathCommandLine.Run("FPSAVE");
-
-            Button btn_header = new Button
-            {
-                Text = "Place Sequence / Step",
-                Dock = DockStyle.Fill
-            };
-
-            btn_header.Click += (s, e) =>
-                FlowPathCommandLine.Run("FPHEADER");
-
-            Button btn_fp = new Button
-            {
-                Text = "Mark Instrument",
-                Dock = DockStyle.Fill
-            };
-
-            Button btn_fpc = new Button
-            {
-                Text = "Continuous Line",
-                Dock = DockStyle.Fill
-            };
-
-            Button btn_fpi = new Button
-            {
-                Text = "Intermittent Line",
-                Dock = DockStyle.Fill
-            };
-
-            Button btn_pfp = new Button
-            {
-                Text = "Print PDF",
-                Dock = DockStyle.Fill
-            };
-
-            btn_fp.Click += (s, e) =>
-                FlowPathCommandLine.Run("FP");
-
-            btn_fpc.Click += (s, e) =>
-                FlowPathCommandLine.Run("FPC");
-
-            btn_fpi.Click += (s, e) =>
-                FlowPathCommandLine.Run("FPI");
-
-            btn_pfp.Click += (s, e) =>
-                FlowPathCommandLine.Run("PFP");
-
-            // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
-            // Row 2: lines. Row 3: Print PDF and Save.
-            command_bar.Controls.Add(btn_header, 0, 0);
-            command_bar.SetColumnSpan(btn_header, 2);
-            command_bar.Controls.Add(btn_fp, 0, 1);
-            command_bar.SetColumnSpan(btn_fp, 2);
-            command_bar.Controls.Add(btn_fpc, 0, 2);
-            command_bar.Controls.Add(btn_fpi, 1, 2);
-            command_bar.Controls.Add(btn_pfp, 0, 3);
-            command_bar.Controls.Add(btn_save, 1, 3);
-
             command_tooltips = new ToolTip
             {
                 AutoPopDelay = 10000,
@@ -142,28 +77,42 @@ namespace FlowPath
                 ReshowDelay = 100
             };
 
-            command_tooltips.SetToolTip(
-                btn_fp,
-                "Mark instrument highlights. Command: FP");
+            // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
+            // Row 2: lines. Row 3: Print PDF and Save.
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 0,
+                "Place Sequence / Step",
+                () => FlowPathCommandLine.Run("FPHEADER"),
+                "Draw the Sequence / Step box. Command: FPHEADER", 2);
 
-            command_tooltips.SetToolTip(
-                btn_fpc,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 1,
+                "Mark Instrument",
+                () => FlowPathCommandLine.Run("FP"),
+                "Mark instrument highlights. Command: FP", 2);
+
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 2,
+                "Continuous Line",
+                () => FlowPathCommandLine.Run("FPC"),
                 "Draw continuous Flow Path lines. Command: FPC");
 
-            command_tooltips.SetToolTip(
-                btn_fpi,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 1, 2,
+                "Intermittent Line",
+                () => FlowPathCommandLine.Run("FPI"),
                 "Draw intermittent Flow Path lines. Command: FPI");
 
-            command_tooltips.SetToolTip(
-                btn_pfp,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 3,
+                "Print PDF",
+                () => FlowPathCommandLine.Run("PFP"),
                 "Print Flow Path to PDF. Command: PFP");
 
-            command_tooltips.SetToolTip(
-                btn_header,
-                "Draw the Sequence / Step box. Command: FPHEADER");
-
-            command_tooltips.SetToolTip(
-                btn_save,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 1, 3,
+                "Save As Sequence - Step",
+                () => FlowPathCommandLine.Run("FPSAVE"),
                 "Save as Sequence - Step - file name. Command: FPSAVE");
 
             Controls.Add(command_bar);
