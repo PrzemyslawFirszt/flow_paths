@@ -57,6 +57,7 @@ namespace FlowPath
                 Padding = new Padding(2)
             };
 
+            // Row 1: add. Row 2: edit the list.
             AddButton(toolbar, "Add Sequence", AddSequence,
                 "Add a new sequence");
 
@@ -66,8 +67,13 @@ namespace FlowPath
             AddButton(toolbar, "Add Current", RequestAddCurrent,
                 "Save the active drawing as Sequence - Step - name and add it to the selected step");
 
-            AddButton(toolbar, "Add Files...", AddFiles,
-                "Copy DWG files to Sequence - Step - name and add them to the selected step");
+            toolbar.SetFlowBreak(
+                AddButton(toolbar, "Add Files...", AddFiles,
+                    "Copy DWG files to Sequence - Step - name and add them to the selected step"),
+                true);
+
+            AddButton(toolbar, "Open", OpenSelected,
+                "Open the selected drawing (or double-click it)");
 
             AddButton(toolbar, "Up", () => Move(-1),
                 "Move the selected item up (or drag and drop)");
@@ -78,17 +84,25 @@ namespace FlowPath
             AddButton(toolbar, "Remove", RemoveSelected,
                 "Remove the selected item from the list");
 
-            AddButton(toolbar, "Open", OpenSelected,
-                "Open the selected drawing (or double-click it)");
+            // Bottom of the form: refresh and print.
+            FlowLayoutPanel bottom = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                WrapContents = true,
+                Padding = new Padding(2)
+            };
 
-            AddButton(toolbar, "Print All", RequestPrintAll,
-                "Print every drawing to PDF in the order shown (command FPPRINTALL)");
-
-            AddButton(toolbar, "Refresh", () => Reload(true),
+            AddButton(bottom, "Refresh", () => Reload(true),
                 "Re-read the list file");
 
-            // Fill is added first so it is docked last.
+            AddButton(bottom, "Print All", RequestPrintAll,
+                "Print every drawing to PDF in the order shown (command FPPRINTALL)");
+
+            // Fill is added first so it is docked last; the status line
+            // is added after the buttons so it stays lowest.
             Controls.Add(tree);
+            Controls.Add(bottom);
             Controls.Add(status);
             Controls.Add(toolbar);
 
@@ -122,7 +136,7 @@ namespace FlowPath
             ShowStatus("");
         }
 
-        private void AddButton(
+        private Button AddButton(
             FlowLayoutPanel toolbar,
             string text,
             Action action,
@@ -139,6 +153,8 @@ namespace FlowPath
 
             tooltips.SetToolTip(button, tip);
             toolbar.Controls.Add(button);
+
+            return button;
         }
 
         protected override void Dispose(bool disposing)
