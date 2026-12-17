@@ -128,7 +128,26 @@ namespace FlowPath
             }
 
             // UTF-8 with a BOM so Excel reads non-ASCII text correctly.
-            File.WriteAllText(path, text.ToString(), new UTF8Encoding(true));
+            // Written to a temporary file first and swapped in, so an
+            // interrupted save cannot leave a half-written list. The
+            // previous version is kept as FlowPathSequences.csv.bak.
+            string temp = path + ".tmp";
+
+            try
+            {
+                File.WriteAllText(
+                    temp, text.ToString(), new UTF8Encoding(true));
+
+                if (File.Exists(path))
+                    File.Replace(temp, path, path + ".bak");
+                else
+                    File.Move(temp, path);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                    File.Delete(temp);
+            }
         }
 
         private static SequenceItem Find(

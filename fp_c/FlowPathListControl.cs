@@ -39,6 +39,10 @@ namespace FlowPath
         // so saving it would wipe the file; saving waits for a good Refresh.
         private bool list_unreadable;
 
+        // Last write time of the list file when it was read or written by
+        // this palette; used to notice changes made by someone else.
+        private DateTime csv_stamp;
+
         private bool loading;
         private TreeNode hover_node;
 
@@ -286,6 +290,8 @@ namespace FlowPath
                     }
                 }
 
+                csv_stamp = GetStamp();
+
                 tree.ExpandAll();
 
                 ShowStatus(csv_path);
@@ -317,6 +323,9 @@ namespace FlowPath
                 return;
             }
 
+            if (ChangedOnDisk() && !ConfirmOverwrite())
+                return;
+
             try
             {
                 List<SequenceItem> items = new List<SequenceItem>();
@@ -343,6 +352,8 @@ namespace FlowPath
                 FlowPathList.Save(
                     csv_path, items);
 
+                csv_stamp = GetStamp();
+
                 ShowStatus(csv_path);
             }
             catch (Exception ex)
@@ -352,6 +363,44 @@ namespace FlowPath
                     "Could not save the list (is it open in Excel?): " +
                     ex.Message, true);
             }
+        }
+
+        private DateTime GetStamp()
+        {
+            return File.Exists(csv_path)
+                ? File.GetLastWriteTimeUtc(csv_path)
+                : DateTime.MinValue;
+        }
+
+        private bool ChangedOnDisk()
+        {
+            return csv_path != null && GetStamp() != csv_stamp;
+        }
+
+        // The list file was changed outside this palette (Excel, another
+        // user). Returns true if the user chose to overwrite it; otherwise
+        // the list is re-read from disk and the pending change is dropped.
+        private bool ConfirmOverwrite()
+        {
+            DialogResult answer = MessageBox.Show(
+                "The list file was changed outside the palette since it " +
+                "was loaded:\n\n" + csv_path + "\n\n" +
+                "Yes = overwrite it with the list shown here.\n" +
+                "No = reload it from disk (your last change is dropped).",
+                "Flow Path",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (answer == DialogResult.Yes)
+                return true;
+
+            Reload(true);
+
+            ShowStatus(
+                "The list was reloaded from disk. Repeat your change.",
+                true);
+
+            return false;
         }
 
         // Messages collected while an action runs. Saving the list at the
