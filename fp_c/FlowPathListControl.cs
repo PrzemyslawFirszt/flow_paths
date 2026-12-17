@@ -919,6 +919,13 @@ namespace FlowPath
 
             File.Copy(source, target);
 
+            // File.Copy keeps the read-only flag of the source; the copy is
+            // ours to edit, so clear it (otherwise the plate update and
+            // every later save fail with "write protected").
+            File.SetAttributes(
+                target,
+                File.GetAttributes(target) & ~FileAttributes.ReadOnly);
+
             // Make the plate in the copy match its new name.
             try
             {
