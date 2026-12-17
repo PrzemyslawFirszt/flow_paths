@@ -104,32 +104,41 @@ namespace FlowPath
         // Creates any missing Flow Path layers in the given document.
         public static void EnsureLayers(Document doc)
         {
-            bool created = false;
+            bool created;
 
             using (doc.LockDocument())
             {
-                Database db = doc.Database;
-
-                using (Transaction tr =
-                    db.TransactionManager.StartTransaction())
-                {
-                    LayerTable layer_table =
-                        (LayerTable)tr.GetObject(
-                            db.LayerTableId,
-                            OpenMode.ForRead);
-
-                    foreach (LayerSpec spec in layers)
-                    {
-                        if (CreateLayer(tr, layer_table, spec))
-                            created = true;
-                    }
-
-                    tr.Commit();
-                }
+                created = EnsureLayers(doc.Database);
             }
 
             if (created)
                 doc.Editor.Regen();
+        }
+
+        // Creates any missing Flow Path layers in a database. Returns
+        // true if a layer was created.
+        public static bool EnsureLayers(Database db)
+        {
+            bool created = false;
+
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                LayerTable layer_table =
+                    (LayerTable)tr.GetObject(
+                        db.LayerTableId,
+                        OpenMode.ForRead);
+
+                foreach (LayerSpec spec in layers)
+                {
+                    if (CreateLayer(tr, layer_table, spec))
+                        created = true;
+                }
+
+                tr.Commit();
+            }
+
+            return created;
         }
 
         private static bool CreateLayer(

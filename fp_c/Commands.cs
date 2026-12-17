@@ -135,10 +135,26 @@ namespace FlowPath
                 FlowPathColours.LINES_INTER_LAYER, true);
         }
 
+        // Places the plate, then saves the drawing under the matching
+        // "<Sequence> - <Step> - <name>" and lists it in the tree.
         [CommandMethod("FPHEADER")]
         public static void PlaceHeader()
         {
-            FlowPathHeader.Place();
+            if (!FlowPathHeader.Place())
+                return;
+
+            string sequence = FlowPathSettings.Sequence;
+            string step = FlowPathSettings.Step;
+
+            string path = FlowPathSave.SaveWithSequenceStep(
+                sequence,
+                step,
+                list_control != null
+                    ? list_control.GetKnownPrefixes()
+                    : null);
+
+            if (path != null && list_control != null)
+                list_control.AddDrawingToStep(sequence, step, path);
         }
 
         [CommandMethod("FPADDCURRENT")]

@@ -413,11 +413,59 @@ namespace FlowPath
                 return;
             }
 
+            // The plate has to match the file name, so place it first.
+            if (!FlowPathHeader.Place(sequence, step))
+                return;
+
             string path = FlowPathSave.SaveWithSequenceStep(
                 sequence, step, GetKnownPrefixes());
 
             if (path != null)
                 AddDrawings(new[] { path });
+        }
+
+        // Lists a saved drawing under the given sequence and step, creating
+        // them if they are not in the tree yet.
+        public void AddDrawingToStep(
+            string sequence,
+            string step,
+            string full_path)
+        {
+            sequence = sequence.Trim();
+            step = step.Trim();
+
+            if (folder == null)
+                Reload(true);
+
+            if (folder == null || sequence.Length == 0 || step.Length == 0)
+                return;
+
+            TreeNode sequence_node = FindNode(tree.Nodes, sequence);
+
+            if (sequence_node == null)
+                sequence_node = tree.Nodes.Add(sequence);
+
+            TreeNode step_node = FindNode(sequence_node.Nodes, step);
+
+            if (step_node == null)
+                step_node = sequence_node.Nodes.Add(step);
+
+            sequence_node.Expand();
+            tree.SelectedNode = step_node;
+
+            AddDrawings(new[] { full_path });
+        }
+
+        private static TreeNode FindNode(TreeNodeCollection nodes, string name)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                if (node.Text.Equals(
+                    name, StringComparison.OrdinalIgnoreCase))
+                    return node;
+            }
+
+            return null;
         }
 
         private bool TryGetSelectedStep(out string sequence, out string step)
@@ -432,7 +480,7 @@ namespace FlowPath
 
         // "<Sequence> - <Step> - " for every step in the list, so a file
         // that already carries one is renamed instead of getting two.
-        private List<string> GetKnownPrefixes()
+        public List<string> GetKnownPrefixes()
         {
             List<string> prefixes = new List<string>();
 
@@ -477,6 +525,22 @@ namespace FlowPath
             }
 
             File.Copy(source, target);
+
+            // Make the plate in the copy match its new name.
+            try
+            {
+                if (!FlowPathHeader.ApplyToFile(
+                    target, step_node.Parent.Text, step_node.Text))
+                    ShowStatus(
+                        "Copied, but no layout found for the plate: " +
+                        name + ".dwg", true);
+            }
+            catch (Exception ex)
+            {
+                ShowStatus(
+                    "Copied, but the plate could not be updated: " +
+                    ex.Message, true);
+            }
 
             return target;
         }
