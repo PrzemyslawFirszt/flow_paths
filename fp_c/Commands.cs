@@ -26,21 +26,7 @@ namespace FlowPath
                 // FP, FPC, FPI and FPHEADER create them when they run.
 
                 Application.DocumentManager.DocumentBecameCurrent +=
-                    (s, e) =>
-                    {
-                        // The batch print switches drawings; leave the
-                        // palette values alone while it runs.
-                        if (FlowPathBatch.Running)
-                            return;
-
-                        LoadHeader(e.Document);
-
-                        if (control != null)
-                            control.SyncLineWidth();
-
-                        if (list_control != null)
-                            list_control.ReloadForActiveDocument();
-                    };
+                    OnDocumentBecameCurrent;
 
                 ShowPalette();
                 LoadHeader(Application.DocumentManager.MdiActiveDocument);
@@ -88,8 +74,35 @@ namespace FlowPath
             }
         }
 
+        private static void OnDocumentBecameCurrent(
+            object sender,
+            DocumentCollectionEventArgs e)
+        {
+            // The batch print switches drawings; leave the palette
+            // values alone while it runs.
+            if (FlowPathBatch.Running)
+                return;
+
+            LoadHeader(e.Document);
+
+            if (control != null)
+                control.SyncLineWidth();
+
+            if (list_control != null)
+                list_control.ReloadForActiveDocument();
+        }
+
         public void Terminate()
         {
+            try
+            {
+                Application.DocumentManager.DocumentBecameCurrent -=
+                    OnDocumentBecameCurrent;
+            }
+            catch (System.Exception)
+            {
+                // AutoCAD is shutting down; nothing to undo.
+            }
         }
 
         // Alias of FPPALETTE.
