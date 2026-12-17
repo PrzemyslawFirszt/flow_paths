@@ -19,6 +19,8 @@ namespace FlowPath
         {
             try
             {
+                FlowPathSettings.Load();
+
                 // The layers are not created here: that would change every
                 // drawing that is opened (and ask to save it on close).
                 // FP, FPC, FPI and FPHEADER create them when they run.

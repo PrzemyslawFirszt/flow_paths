@@ -225,8 +225,12 @@ namespace FlowPath
             };
 
             text_size_box.ValueChanged += (s, e) =>
+            {
                 FlowPathSettings.FlowPathTextHeight =
                     (double)text_size_box.Value;
+
+                FlowPathSettings.Save();
+            };
 
             line_width_box = new CheckBox
             {
@@ -379,6 +383,7 @@ namespace FlowPath
                 }
 
                 FlowPathSettings.State = code;
+                FlowPathSettings.Save();
             };
 
             row.Controls.Add(radio);

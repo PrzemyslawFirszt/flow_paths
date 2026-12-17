@@ -76,8 +76,8 @@ namespace FlowPath
                 "-plot",
                 "Y",                // detailed plot configuration
                 "",                 // layout name - use default
-                "DWG To PDF.pc3",   // output device
-                "ISO full bleed A4 (210.00 x 297.00 MM)",
+                FlowPathSettings.PlotDevice,   // output device
+                FlowPathSettings.PlotPaper,
                 "M",                // paper units: millimetres
                 "L",                // orientation: landscape
                 "Y",                // plot upside down
@@ -85,7 +85,7 @@ namespace FlowPath
                 "F",                // scale: fit
                 "C",                // offset: centre
                 "Y",                // plot with plot styles
-                "monochrome.ctb",   // plot style table
+                FlowPathSettings.PlotStyle,   // plot style table
                 "Y"                 // plot with lineweights
             };
         }

@@ -62,6 +62,11 @@ namespace FlowPath
         {
             Dock = DockStyle.Fill;
 
+            // Open the project that was loaded last time, if it is still there.
+            if (FlowPathSettings.LastProject.Length > 0 &&
+                File.Exists(FlowPathSettings.LastProject))
+                pinned_csv = FlowPathSettings.LastProject;
+
             tree = new TreeView
             {
                 Dock = DockStyle.Fill,
@@ -492,6 +497,9 @@ namespace FlowPath
 
                 pinned_csv = dialog.FileName;
             }
+
+            FlowPathSettings.LastProject = pinned_csv;
+            FlowPathSettings.Save();
 
             Reload(true);
         }
