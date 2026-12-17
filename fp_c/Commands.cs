@@ -47,9 +47,9 @@ namespace FlowPath
             {
                 var doc = Application.DocumentManager.MdiActiveDocument;
 
-                if (doc != null)
-                    doc.Editor.WriteMessage(
-                        "\nFlow Path initialization failed: " + ex.Message);
+                FlowPathLog.Error(
+                    doc != null ? doc.Editor : null,
+                    "Flow Path initialization failed", ex);
             }
         }
 
@@ -80,9 +80,9 @@ namespace FlowPath
             }
             catch (System.Exception ex)
             {
-                if (doc != null)
-                    doc.Editor.WriteMessage(
-                        "\nFlow Path header load failed: " + ex.Message);
+                FlowPathLog.Error(
+                    doc != null ? doc.Editor : null,
+                    "Flow Path header load failed", ex);
             }
         }
 
@@ -354,8 +354,7 @@ namespace FlowPath
             }
             catch (System.Exception ex)
             {
-                editor.WriteMessage(
-                    "\nFlow Path error:\n" + ex.ToString());
+                FlowPathLog.Error(editor, "Flow Path error", ex);
 
                 return false;
             }

@@ -109,8 +109,8 @@ namespace FlowPath
             }
             catch (System.Exception ex)
             {
-                Message("\nPrint failed for " + current.Path + ": " +
-                    ex.Message);
+                FlowPathLog.Error(
+                    ActiveEditor(), "Print failed for " + current.Path, ex);
             }
 
             // Closing a drawing has to happen outside its own command.
@@ -145,8 +145,8 @@ namespace FlowPath
             }
             catch (System.Exception ex)
             {
-                Message("\nCould not close " + current.Path + ": " +
-                    ex.Message);
+                FlowPathLog.Error(
+                    ActiveEditor(), "Could not close " + current.Path, ex);
             }
 
             Next();
@@ -181,8 +181,8 @@ namespace FlowPath
             }
             catch (System.Exception ex)
             {
-                Message("\nCould not open " + current.Path + ": " +
-                    ex.Message);
+                FlowPathLog.Error(
+                    ActiveEditor(), "Could not open " + current.Path, ex);
 
                 Next();
             }
@@ -221,6 +221,13 @@ namespace FlowPath
             }
 
             return null;
+        }
+
+        private static Autodesk.AutoCAD.EditorInput.Editor ActiveEditor()
+        {
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+
+            return doc != null ? doc.Editor : null;
         }
 
         private static void Message(string text)

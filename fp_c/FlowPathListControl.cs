@@ -270,6 +270,7 @@ namespace FlowPath
             catch (Exception ex)
             {
                 list_unreadable = true;
+                FlowPathLog.Error(null, "Could not read the list", ex);
 
                 ShowStatus("Could not read the list: " + ex.Message, true);
             }
@@ -328,6 +329,8 @@ namespace FlowPath
             }
             catch (Exception ex)
             {
+                FlowPathLog.Error(null, "Could not save the list", ex);
+
                 // Most likely the file is locked by Excel.
                 ShowStatus(
                     "Could not save the list (is it open in Excel?): " +
@@ -960,6 +963,9 @@ namespace FlowPath
             }
             catch (Exception ex)
             {
+                FlowPathLog.Error(
+                    null, "Plate update failed for " + target, ex);
+
                 AddNote(
                     "Copied, but the plate could not be updated: " +
                     ex.Message,
@@ -1006,6 +1012,8 @@ namespace FlowPath
             }
             catch (Exception ex)
             {
+                FlowPathLog.Error(null, "Could not copy", ex);
+
                 AddNote("Could not copy: " + ex.Message, true);
             }
 
