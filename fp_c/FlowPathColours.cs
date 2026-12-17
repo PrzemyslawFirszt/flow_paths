@@ -1,5 +1,9 @@
+using System;
+
 namespace FlowPath
 {
+    // The Flow Path layers and their colours, defined once. The layers in
+    // the drawing (LayerManager) and the palette icons both read this table.
     public static class FlowPathColours
     {
         public const string GREEN_LAYER = "FP_GREEN";
@@ -13,75 +17,41 @@ namespace FlowPath
         public const string LINES_CONT_LAYER = "FP_LINES_CONT";
         public const string LINES_INTER_LAYER = "FP_LINES_INTER";
 
-        public const byte LINES_R = 0;
-        public const byte LINES_G = 128;
-        public const byte LINES_B = 255;
+        private sealed class Entry
+        {
+            public readonly string Layer;
+            public readonly System.Drawing.Color Colour;
 
-        public const byte GREEN_R = 0;
-        public const byte GREEN_G = 255;
-        public const byte GREEN_B = 0;
+            public Entry(string layer, byte red, byte green, byte blue)
+            {
+                Layer = layer;
+                Colour = System.Drawing.Color.FromArgb(red, green, blue);
+            }
+        }
 
-        public const byte DARK_GREEN_R = 0;
-        public const byte DARK_GREEN_G = 155;
-        public const byte DARK_GREEN_B = 0;
+        private static readonly Entry[] table =
+        {
+            new Entry(GREEN_LAYER, 0, 255, 0),
+            new Entry(DARK_GREEN_LAYER, 0, 155, 0),
+            new Entry(ORANGE_LAYER, 255, 136, 97),
+            new Entry(CYAN_LAYER, 0, 225, 255),
+            new Entry(BLUE_LAYER, 50, 50, 255),
+            new Entry(VIOLET_LAYER, 115, 46, 220),
+            new Entry(MAGENTA_LAYER, 249, 124, 253),
+            new Entry(LINES_CONT_LAYER, 0, 128, 255),
+            new Entry(LINES_INTER_LAYER, 0, 128, 255)
+        };
 
-        public const byte ORANGE_R = 255;
-        public const byte ORANGE_G = 136;
-        public const byte ORANGE_B = 97;
-
-        public const byte CYAN_R = 0;
-        public const byte CYAN_G = 225;
-        public const byte CYAN_B = 255;
-
-        public const byte BLUE_R = 50;
-        public const byte BLUE_G = 50;
-        public const byte BLUE_B = 255;
-
-        public const byte VIOLET_R = 115;
-        public const byte VIOLET_G = 46;
-        public const byte VIOLET_B = 220;
-
-        public const byte MAGENTA_R = 249;
-        public const byte MAGENTA_G = 124;
-        public const byte MAGENTA_B = 253;
-
-        // Colour of a Flow Path layer, for drawing palette icons.
+        // Colour of a Flow Path layer.
         public static System.Drawing.Color GetColor(string layer)
         {
-            switch (layer)
+            foreach (Entry entry in table)
             {
-                case GREEN_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        GREEN_R, GREEN_G, GREEN_B);
-
-                case DARK_GREEN_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        DARK_GREEN_R, DARK_GREEN_G, DARK_GREEN_B);
-
-                case ORANGE_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        ORANGE_R, ORANGE_G, ORANGE_B);
-
-                case CYAN_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        CYAN_R, CYAN_G, CYAN_B);
-
-                case BLUE_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        BLUE_R, BLUE_G, BLUE_B);
-
-                case VIOLET_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        VIOLET_R, VIOLET_G, VIOLET_B);
-
-                case MAGENTA_LAYER:
-                    return System.Drawing.Color.FromArgb(
-                        MAGENTA_R, MAGENTA_G, MAGENTA_B);
-
-                default:
-                    throw new System.ArgumentException(
-                        "Unknown layer: " + layer);
+                if (entry.Layer == layer)
+                    return entry.Colour;
             }
+
+            throw new ArgumentException("Unknown layer: " + layer);
         }
     }
 }

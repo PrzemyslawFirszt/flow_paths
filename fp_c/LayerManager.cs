@@ -6,27 +6,19 @@ namespace FlowPath
 {
     public static class LayerManager
     {
+        // What a layer needs beyond its colour (see FlowPathColours).
         private sealed class LayerSpec
         {
             public readonly string Name;
-            public readonly byte Red;
-            public readonly byte Green;
-            public readonly byte Blue;
             public readonly byte TransparencyPercent;
             public readonly LineWeight LineWeight;
 
             public LayerSpec(
                 string name,
-                byte red,
-                byte green,
-                byte blue,
                 byte transparency_percent,
                 LineWeight line_weight = LineWeight.ByLineWeightDefault)
             {
                 Name = name;
-                Red = red;
-                Green = green;
-                Blue = blue;
                 TransparencyPercent = transparency_percent;
                 LineWeight = line_weight;
             }
@@ -34,60 +26,20 @@ namespace FlowPath
 
         private static readonly LayerSpec[] layers =
         {
-            new LayerSpec(
-                FlowPathColours.CYAN_LAYER,
-                FlowPathColours.CYAN_R,
-                FlowPathColours.CYAN_G,
-                FlowPathColours.CYAN_B, 60),
+            new LayerSpec(FlowPathColours.CYAN_LAYER, 60),
+            new LayerSpec(FlowPathColours.ORANGE_LAYER, 60),
+            new LayerSpec(FlowPathColours.GREEN_LAYER, 60),
+            new LayerSpec(FlowPathColours.MAGENTA_LAYER, 60),
+            new LayerSpec(FlowPathColours.BLUE_LAYER, 60),
+            new LayerSpec(FlowPathColours.DARK_GREEN_LAYER, 60),
+            new LayerSpec(FlowPathColours.VIOLET_LAYER, 0),
 
             new LayerSpec(
-                FlowPathColours.ORANGE_LAYER,
-                FlowPathColours.ORANGE_R,
-                FlowPathColours.ORANGE_G,
-                FlowPathColours.ORANGE_B, 60),
-
-            new LayerSpec(
-                FlowPathColours.GREEN_LAYER,
-                FlowPathColours.GREEN_R,
-                FlowPathColours.GREEN_G,
-                FlowPathColours.GREEN_B, 60),
-
-            new LayerSpec(
-                FlowPathColours.MAGENTA_LAYER,
-                FlowPathColours.MAGENTA_R,
-                FlowPathColours.MAGENTA_G,
-                FlowPathColours.MAGENTA_B, 60),
-
-            new LayerSpec(
-                FlowPathColours.BLUE_LAYER,
-                FlowPathColours.BLUE_R,
-                FlowPathColours.BLUE_G,
-                FlowPathColours.BLUE_B, 60),
-
-            new LayerSpec(
-                FlowPathColours.DARK_GREEN_LAYER,
-                FlowPathColours.DARK_GREEN_R,
-                FlowPathColours.DARK_GREEN_G,
-                FlowPathColours.DARK_GREEN_B, 60),
-
-            new LayerSpec(
-                FlowPathColours.VIOLET_LAYER,
-                FlowPathColours.VIOLET_R,
-                FlowPathColours.VIOLET_G,
-                FlowPathColours.VIOLET_B, 0),
-
-            new LayerSpec(
-                FlowPathColours.LINES_CONT_LAYER,
-                FlowPathColours.LINES_R,
-                FlowPathColours.LINES_G,
-                FlowPathColours.LINES_B, 60,
+                FlowPathColours.LINES_CONT_LAYER, 60,
                 LineWeight.LineWeight158),
 
             new LayerSpec(
-                FlowPathColours.LINES_INTER_LAYER,
-                FlowPathColours.LINES_R,
-                FlowPathColours.LINES_G,
-                FlowPathColours.LINES_B, 60,
+                FlowPathColours.LINES_INTER_LAYER, 60,
                 LineWeight.LineWeight158)
         };
 
@@ -149,11 +101,11 @@ namespace FlowPath
             layer_table.Add(layer);
             tr.AddNewlyCreatedDBObject(layer, true);
 
+            System.Drawing.Color colour =
+                FlowPathColours.GetColor(spec.Name);
+
             layer.Color =
-                Color.FromRgb(
-                    spec.Red,
-                    spec.Green,
-                    spec.Blue);
+                Color.FromRgb(colour.R, colour.G, colour.B);
 
             byte alpha =
                 (byte)(255 -
