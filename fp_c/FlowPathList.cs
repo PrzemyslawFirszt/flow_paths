@@ -44,19 +44,10 @@ namespace FlowPath
             if (!File.Exists(path))
                 return result;
 
-            string text;
+            string text = ReadText(path);
 
-            // Share read/write so a copy open in Excel can still be read.
-            using (FileStream stream = new FileStream(
-                path, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite))
-            using (StreamReader reader =
-                new StreamReader(stream, Encoding.UTF8, true))
-            {
-                text = reader.ReadToEnd();
-            }
-
-            List<List<string>> rows = ParseCsv(text);
+            List<List<string>> rows =
+                ParseCsv(text, DetectDelimiter(text));
 
             for (int i = 0; i < rows.Count; i++)
             {
@@ -104,13 +95,28 @@ namespace FlowPath
         {
             StringBuilder text = new StringBuilder();
 
-            text.Append("Sequence,Step,Drawing\r\n");
+            // A file last saved by Excel with a European regional setting
+            // uses ';'. Keep whatever the file already uses.
+            char delimiter = ',';
+
+            try
+            {
+                if (File.Exists(path))
+                    delimiter = DetectDelimiter(ReadText(path));
+            }
+            catch (IOException)
+            {
+                // Use the default; the save will report any real problem.
+            }
+
+            text.Append(
+                "Sequence" + delimiter + "Step" + delimiter + "Drawing\r\n");
 
             foreach (SequenceItem sequence in items)
             {
                 if (sequence.Steps.Count == 0)
                 {
-                    AppendRow(text, sequence.Name, "", "");
+                    AppendRow(text, delimiter, sequence.Name, "", "");
                     continue;
                 }
 
@@ -118,12 +124,12 @@ namespace FlowPath
                 {
                     if (step.Drawings.Count == 0)
                     {
-                        AppendRow(text, sequence.Name, step.Name, "");
+                        AppendRow(text, delimiter, sequence.Name, step.Name, "");
                         continue;
                     }
 
                     foreach (string drawing in step.Drawings)
-                        AppendRow(text, sequence.Name, step.Name, drawing);
+                        AppendRow(text, delimiter, sequence.Name, step.Name, drawing);
                 }
             }
 
@@ -148,6 +154,76 @@ namespace FlowPath
                 if (File.Exists(temp))
                     File.Delete(temp);
             }
+        }
+
+        // Reads the file as UTF-8 (with or without BOM), UTF-16, or - if it
+        // is not valid UTF-8, as when Excel saved a plain "CSV" - in the
+        // system ANSI code page. Shared read/write so a copy open in Excel
+        // can still be read.
+        private static string ReadText(string path)
+        {
+            byte[] bytes;
+
+            using (FileStream stream = new FileStream(
+                path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite))
+            using (MemoryStream copy = new MemoryStream())
+            {
+                stream.CopyTo(copy);
+                bytes = copy.ToArray();
+            }
+
+            if (bytes.Length >= 3 &&
+                bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                return new UTF8Encoding(false)
+                    .GetString(bytes, 3, bytes.Length - 3);
+
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+
+            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+                return Encoding.BigEndianUnicode
+                    .GetString(bytes, 2, bytes.Length - 2);
+
+            try
+            {
+                return new UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                return Encoding.Default.GetString(bytes);
+            }
+        }
+
+        // The delimiter used by the first line: ',' (default), ';' or tab.
+        internal static char DetectDelimiter(string text)
+        {
+            int comma = 0;
+            int semicolon = 0;
+            int tab = 0;
+            bool quoted = false;
+
+            foreach (char c in text)
+            {
+                if (c == '"')
+                    quoted = !quoted;
+                else if (!quoted && (c == '\r' || c == '\n'))
+                    break;
+                else if (!quoted && c == ',')
+                    comma++;
+                else if (!quoted && c == ';')
+                    semicolon++;
+                else if (!quoted && c == '\t')
+                    tab++;
+            }
+
+            if (semicolon > comma && semicolon >= tab)
+                return ';';
+
+            if (tab > comma && tab > semicolon)
+                return '\t';
+
+            return ',';
         }
 
         private static SequenceItem Find(
@@ -182,18 +258,20 @@ namespace FlowPath
 
         private static void AppendRow(
             StringBuilder text,
+            char delimiter,
             string sequence,
             string step,
             string drawing)
         {
-            text.Append(Quote(sequence)).Append(',')
-                .Append(Quote(step)).Append(',')
-                .Append(Quote(drawing)).Append("\r\n");
+            text.Append(Quote(sequence, delimiter)).Append(delimiter)
+                .Append(Quote(step, delimiter)).Append(delimiter)
+                .Append(Quote(drawing, delimiter)).Append("\r\n");
         }
 
-        private static string Quote(string value)
+        private static string Quote(string value, char delimiter)
         {
-            if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0)
+            if (value.IndexOfAny(
+                new[] { delimiter, '"', '\r', '\n' }) < 0)
                 return value;
 
             return "\"" + value.Replace("\"", "\"\"") + "\"";
@@ -201,7 +279,7 @@ namespace FlowPath
 
         // Minimal CSV reader: quoted fields, doubled quotes, and
         // line breaks inside quotes.
-        private static List<List<string>> ParseCsv(string text)
+        private static List<List<string>> ParseCsv(string text, char delimiter)
         {
             List<List<string>> rows = new List<List<string>>();
             List<string> row = new List<string>();
@@ -241,7 +319,7 @@ namespace FlowPath
                     quoted = true;
                     any = true;
                 }
-                else if (c == ',')
+                else if (c == delimiter)
                 {
                     row.Add(field.ToString());
                     field.Clear();
