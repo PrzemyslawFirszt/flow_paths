@@ -120,6 +120,7 @@ namespace FlowPath
                     () => control.RefreshHeader();
 
                 palette.Add("Sequences", list_control);
+                palette.Add("About", new FlowPathAboutControl());
                 list_control.ReloadForActiveDocument();
             }
 
@@ -227,105 +228,115 @@ namespace FlowPath
             // Layers are created per drawing; make sure this one has them.
             LayerManager.EnsureLayers(doc);
 
-            while (true)
+            // One instrument per command run, so every instrument is its
+            // own undo step. FP starts itself again after a pick.
+            if (PickInstrument(doc, editor))
+                doc.SendStringToExecute("_FP ", true, false, false);
+        }
+
+        // Marks one instrument. Returns true when another pick should follow
+        // (false after Enter / Esc or an error).
+        private static bool PickInstrument(Document doc, Editor editor)
+        {
+            PromptEntityOptions options = new PromptEntityOptions(
+                "\nSelect instrument (Enter to finish): ");
+
+            options.SetRejectMessage(
+                "\nSelect a block reference.");
+
+            options.AddAllowedClass(typeof(BlockReference), false);
+
+            PromptEntityResult selection = editor.GetEntity(options);
+
+            if (selection.Status != PromptStatus.OK)
+                return false;
+
+            try
             {
-                PromptEntityOptions options = new PromptEntityOptions(
-                    "\nSelect instrument (Enter to finish): ");
+                string state = FlowPathSettings.State;
+                ObjectId highlight_id = ObjectId.Null;
 
-                options.SetRejectMessage(
-                    "\nSelect a block reference.");
-
-                options.AddAllowedClass(typeof(BlockReference), false);
-
-                PromptEntityResult selection = editor.GetEntity(options);
-
-                if (selection.Status != PromptStatus.OK)
-                    break;
-
-                try
+                using (Transaction tr =
+                    doc.Database.TransactionManager.StartTransaction())
                 {
-                    string state = FlowPathSettings.State;
-                    ObjectId highlight_id = ObjectId.Null;
+                    BlockReference block =
+                        (BlockReference)tr.GetObject(
+                            selection.ObjectId,
+                            OpenMode.ForRead);
 
-                    using (Transaction tr =
-                        doc.Database.TransactionManager.StartTransaction())
+                    BlockTableRecord definition =
+                        (BlockTableRecord)tr.GetObject(
+                            block.DynamicBlockTableRecord, // True name of dynamic blocks.
+                            OpenMode.ForRead);
+
+                    if (!definition.Name.StartsWith(
+                        FlowPathNames.INSTRUMENT_BLOCK_PREFIX,
+                        StringComparison.OrdinalIgnoreCase))
                     {
-                        BlockReference block =
-                            (BlockReference)tr.GetObject(
-                                selection.ObjectId,
-                                OpenMode.ForRead);
+                        editor.WriteMessage(
+                            "\nOnly PDV_INS* blocks are supported.");
 
-                        BlockTableRecord definition =
-                            (BlockTableRecord)tr.GetObject(
-                                block.DynamicBlockTableRecord, // True name of dynamic blocks.
-                                OpenMode.ForRead);
-
-                        if (!definition.Name.StartsWith(
-                            FlowPathNames.INSTRUMENT_BLOCK_PREFIX,
-                            StringComparison.OrdinalIgnoreCase))
-                        {
-                            editor.WriteMessage(
-                                "\nOnly PDV_INS* blocks are supported.");
-
-                            continue;
-                        }
-
-                        highlight_id = FlowPathHatch.Apply(
-                            tr,
-                            doc.Database,
-                            block,
-                            state);
-
-                        tr.Commit();
+                        return true;
                     }
 
-                    if (!FlowPathHatch.RequiresText(state))
-                        continue;
+                    highlight_id = FlowPathHatch.Apply(
+                        tr,
+                        doc.Database,
+                        block,
+                        state);
 
-                    PromptStringOptions text_options =
-                        new PromptStringOptions(
-                            "\nEnter Flow Path text (Enter to skip): ");
-
-                    text_options.AllowSpaces = true;
-
-                    PromptResult text_result =
-                        editor.GetString(text_options);
-
-                    if (text_result.Status == PromptStatus.Cancel)
-                        break;
-
-                    if (text_result.Status != PromptStatus.OK ||
-                        string.IsNullOrWhiteSpace(text_result.StringResult))
-                        continue;
-
-                    PromptPointResult point_result =
-                        editor.GetPoint(
-                            "\nPlace Flow Path text: ");
-
-                    if (point_result.Status == PromptStatus.Cancel)
-                        break;
-
-                    if (point_result.Status != PromptStatus.OK)
-                        continue;
-
-                    using (Transaction tr =
-                        doc.Database.TransactionManager.StartTransaction())
-                    {
-                        FlowPathHatch.UpdateAttribute(
-                            tr,
-                            highlight_id,
-                            text_result.StringResult,
-                            point_result.Value);
-
-                        tr.Commit();
-                    }
+                    tr.Commit();
                 }
-                catch (System.Exception ex)
+
+                if (!FlowPathHatch.RequiresText(state))
+                    return true;
+
+                PromptStringOptions text_options =
+                    new PromptStringOptions(
+                        "\nEnter Flow Path text (Enter to skip): ");
+
+                text_options.AllowSpaces = true;
+
+                PromptResult text_result =
+                    editor.GetString(text_options);
+
+                if (text_result.Status == PromptStatus.Cancel)
+                    return false;
+
+                if (text_result.Status != PromptStatus.OK ||
+                    string.IsNullOrWhiteSpace(text_result.StringResult))
+                    return true;
+
+                PromptPointResult point_result =
+                    editor.GetPoint(
+                        "\nPlace Flow Path text: ");
+
+                if (point_result.Status == PromptStatus.Cancel)
+                    return false;
+
+                if (point_result.Status != PromptStatus.OK)
+                    return true;
+
+                using (Transaction tr =
+                    doc.Database.TransactionManager.StartTransaction())
                 {
-                    editor.WriteMessage(
-                        "\nFlow Path error:\n" + ex.ToString());
+                    FlowPathHatch.UpdateAttribute(
+                        tr,
+                        highlight_id,
+                        text_result.StringResult,
+                        point_result.Value);
+
+                    tr.Commit();
                 }
             }
+            catch (System.Exception ex)
+            {
+                editor.WriteMessage(
+                    "\nFlow Path error:\n" + ex.ToString());
+
+                return false;
+            }
+            return true;
         }
     }
 }
