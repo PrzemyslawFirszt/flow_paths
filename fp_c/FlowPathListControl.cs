@@ -215,6 +215,7 @@ namespace FlowPath
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
                 dirty_timer.Dispose();
                 tooltips.Dispose();
 
@@ -223,6 +224,7 @@ namespace FlowPath
 
                 AcApp.DocumentManager.DocumentDestroyed -=
                     OnDocumentDestroyed;
+            }
 
             base.Dispose(disposing);
         }
