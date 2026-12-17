@@ -234,28 +234,27 @@ namespace FlowPath
             TableLayoutPanel panel = new TableLayoutPanel
             {
                 Dock = DockStyle.Bottom,
-                ColumnCount = 2,
-                RowCount = 2,
-                Height = 66,
-                Padding = new Padding(5, 4, 5, 4)
+                ColumnCount = 3,
+                RowCount = 1,
+                Height = 36,
+                Padding = new Padding(2, 4, 5, 4)
             };
 
             panel.ColumnStyles.Add(
                 new ColumnStyle(SizeType.Absolute, 70));
 
             panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Absolute, 80));
+
+            panel.ColumnStyles.Add(
                 new ColumnStyle(SizeType.Percent, 100));
 
             panel.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 50));
-
-            panel.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 50));
+                new RowStyle(SizeType.Percent, 100));
 
             text_size_box = new NumericUpDown
             {
-                Dock = DockStyle.Left,
-                Width = 80,
+                Dock = DockStyle.Fill,
                 DecimalPlaces = 1,
                 Increment = 0.5m,
                 Minimum = 0m,
@@ -270,6 +269,7 @@ namespace FlowPath
             line_width_box = new CheckBox
             {
                 Text = "Show line width",
+                Padding = new Padding(10, 0, 0, 0),
                 Dock = DockStyle.Fill,
                 AutoSize = false
             };
@@ -284,8 +284,7 @@ namespace FlowPath
 
             panel.Controls.Add(CreateStepLabel("FP text"), 0, 0);
             panel.Controls.Add(text_size_box, 1, 0);
-            panel.Controls.Add(line_width_box, 0, 1);
-            panel.SetColumnSpan(line_width_box, 2);
+            panel.Controls.Add(line_width_box, 2, 0);
 
             command_tooltips.SetToolTip(
                 text_size_box,
@@ -358,8 +357,10 @@ namespace FlowPath
 
             RadioButton radio = new RadioButton
             {
-                Location = new Point(2, 16),
+                Location = new Point(2, 15),
                 Size = new Size(22, 24),
+                AutoSize = false,
+                CheckAlign = ContentAlignment.MiddleCenter,
                 AccessibleName = code + ": " + description
             };
 
@@ -379,8 +380,9 @@ namespace FlowPath
             Label name = new Label
             {
                 Text = code,
-                Location = new Point(69, 6),
-                Size = new Size(39, 35),
+                Location = new Point(69, 0),
+                Size = new Size(39, ROW_HEIGHT),
+                TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font(
                     Font.FontFamily, 12, FontStyle.Bold),
                 Cursor = Cursors.Hand
@@ -389,8 +391,9 @@ namespace FlowPath
             Label detail = new Label
             {
                 Text = description,
-                Location = new Point(DETAIL_LEFT, 6),
-                Size = new Size(150, 44),
+                Location = new Point(DETAIL_LEFT, 0),
+                Size = new Size(150, ROW_HEIGHT),
+                TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true,
                 Cursor = Cursors.Hand
             };
