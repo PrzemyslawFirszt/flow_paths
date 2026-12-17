@@ -19,17 +19,17 @@ namespace FlowPath
 
         // Edit the contact details here.
         private const string CONTACTS =
-            "Brian\r\n" +
-            "  Email: (to be added)\r\n" +
-            "  Phone: (to be added)\r\n" +
-            "\r\n" +
-            "Jakub\r\n" +
-            "  Email: (to be added)\r\n" +
-            "  Phone: (to be added)\r\n" +
-            "\r\n" +
             "Przemo Firszt\r\n" +
-            "  Email: (to be added)\r\n" +
-            "  Phone: (to be added)";
+            "  Main Developer\r\n" +
+            "  przemyslaw.firszt@jacobs.com\r\n" +
+            "\r\n" +
+            "Brian O'Connell\r\n" +
+            "  Main Contact\r\n" +
+            "  brian.oconnell@jacobs.com\r\n" +
+            "\r\n" +
+            "Jakub Moskal\r\n" +
+            "  Process Engineer\r\n" +
+            "  jakub.moskal@jacobs.com";
 
         public FlowPathAboutControl()
         {
@@ -48,8 +48,8 @@ namespace FlowPath
 
             Label info = new Label
             {
-                Text = "Version " + version.ToString(3) +
-                    "\r\nMarks P&ID instruments and flow paths in AutoCAD.",
+                Text = "v" + version.ToString(2) +
+                    "\r\nFlow Paths in AutoCAD",
                 Dock = DockStyle.Top,
                 Height = 44
             };
