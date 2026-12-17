@@ -91,12 +91,23 @@ namespace FlowPath
             return string.Join(SEPARATOR, parts) + SEPARATOR;
         }
 
-        // Saves the active drawing as "<Sequence> - <Step> - <name>.dwg".
-        // Returns the saved path, or null if nothing was saved.
         public static string SaveWithSequenceStep(
             string sequence_text,
             string step_text,
             IEnumerable<string> known_prefixes)
+        {
+            return SaveWithSequenceStep(
+                sequence_text, step_text, known_prefixes, null);
+        }
+
+        // Saves the active drawing as "<Sequence> - <Step> - <name>.dwg" in
+        // folder_override (the project folder), or next to the drawing if
+        // that is null. Returns the saved path, or null if nothing was saved.
+        public static string SaveWithSequenceStep(
+            string sequence_text,
+            string step_text,
+            IEnumerable<string> known_prefixes,
+            string folder_override)
         {
             Document doc =
                 Application.DocumentManager.MdiActiveDocument;
@@ -117,7 +128,11 @@ namespace FlowPath
 
             string folder;
 
-            if (doc.IsNamedDrawing)
+            if (!string.IsNullOrEmpty(folder_override))
+            {
+                folder = folder_override;
+            }
+            else if (doc.IsNamedDrawing)
             {
                 folder = Path.GetDirectoryName(doc.Name);
             }

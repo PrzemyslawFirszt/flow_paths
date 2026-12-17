@@ -165,10 +165,12 @@ namespace FlowPath
                     Application.DocumentManager.MdiActiveDocument.Name),
                 known);
 
+            // New files go into the project folder, next to the list.
             string path = FlowPathSave.SaveWithSequenceStep(
                 sequence,
                 step,
-                known);
+                known,
+                list_control != null ? list_control.ProjectFolder : null);
 
             if (path != null && list_control != null)
                 list_control.AddDrawingToStep(sequence, step, path, source);

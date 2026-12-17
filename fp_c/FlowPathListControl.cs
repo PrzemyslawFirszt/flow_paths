@@ -46,6 +46,12 @@ namespace FlowPath
         private bool loading;
         private TreeNode hover_node;
 
+        // The project folder (where the list file is), or null.
+        public string ProjectFolder
+        {
+            get { return folder; }
+        }
+
         // Raised when selecting a node has changed Sequence / Step.
         public event Action SelectionApplied;
 
@@ -838,7 +844,7 @@ namespace FlowPath
                 return;
 
             string path = FlowPathSave.SaveWithSequenceStep(
-                sequence, step, GetKnownPrefixes());
+                sequence, step, GetKnownPrefixes(), folder);
 
             if (path != null)
                 AddDrawings(new[]
