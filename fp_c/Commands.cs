@@ -161,7 +161,7 @@ namespace FlowPath
                     : null;
 
             // Name of the drawing before the prefix is added.
-            string source = FlowPathSave.GetBaseName(
+            string source = FlowPathNaming.GetBaseName(
                 Path.GetFileNameWithoutExtension(
                     Application.DocumentManager.MdiActiveDocument.Name),
                 known);

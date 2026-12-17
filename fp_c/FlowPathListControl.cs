@@ -783,7 +783,7 @@ namespace FlowPath
             Document doc = AcApp.DocumentManager.MdiActiveDocument;
 
             // Name of the drawing before the prefix is added.
-            string source = FlowPathSave.GetBaseName(
+            string source = FlowPathNaming.GetBaseName(
                 Path.GetFileNameWithoutExtension(doc.Name),
                 GetKnownPrefixes());
 
@@ -873,7 +873,7 @@ namespace FlowPath
                 foreach (TreeNode step in sequence.Nodes)
                 {
                     prefixes.Add(
-                        FlowPathSave.MakePrefix(sequence.Text, step.Text));
+                        FlowPathNaming.MakePrefix(sequence.Text, step.Text));
 
                     foreach (TreeNode node in step.Nodes)
                     {
@@ -917,7 +917,7 @@ namespace FlowPath
             List<string> known = GetKnownPrefixes();
             string original = Path.GetFileNameWithoutExtension(source);
 
-            string name = FlowPathSave.BuildName(
+            string name = FlowPathNaming.BuildName(
                 original,
                 step_node.Parent.Text,
                 step_node.Text,
@@ -925,7 +925,7 @@ namespace FlowPath
 
             DrawingItem result = new DrawingItem
             {
-                Source = FlowPathSave.GetBaseName(original, known)
+                Source = FlowPathNaming.GetBaseName(original, known)
             };
 
             string target = Path.Combine(folder, name + ".dwg");
@@ -1049,7 +1049,7 @@ namespace FlowPath
 
             foreach (DrawingItem drawing in drawings)
             {
-                string relative = MakeRelative(folder, drawing.Path);
+                string relative = FlowPathPaths.MakeRelative(folder, drawing.Path);
 
                 if (HasDrawing(step, relative))
                     continue;
@@ -1082,19 +1082,6 @@ namespace FlowPath
             }
 
             return false;
-        }
-
-        // Path of a file relative to the project folder.
-        private static string MakeRelative(string folder, string full_path)
-        {
-            Uri base_uri = new Uri(
-                folder.TrimEnd('\\') + Path.DirectorySeparatorChar);
-
-            Uri file_uri = new Uri(full_path);
-
-            return Uri.UnescapeDataString(
-                    base_uri.MakeRelativeUri(file_uri).ToString())
-                .Replace('/', '\\');
         }
 
         private void MoveSelected(int direction)

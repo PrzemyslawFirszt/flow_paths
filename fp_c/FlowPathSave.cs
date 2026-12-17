@@ -10,8 +10,6 @@ namespace FlowPath
     // Naming and saving of drawings as "<Sequence> - <Step> - <name>.dwg".
     public static class FlowPathSave
     {
-        private const string SEPARATOR = " - ";
-
         // Saves with the Sequence and Step typed in the palette.
         public static string SaveWithSequenceStep()
         {
@@ -19,76 +17,6 @@ namespace FlowPath
                 FlowPathSettings.Sequence,
                 FlowPathSettings.Step,
                 null);
-        }
-
-        // File name (without extension) for a drawing in the given
-        // sequence and step, in upper case.
-        public static string BuildName(
-            string original,
-            string sequence,
-            string step,
-            IEnumerable<string> known_prefixes)
-        {
-            return BuildNameCore(
-                original, sequence, step, known_prefixes)
-                .ToUpperInvariant();
-        }
-
-        // File name (without extension) for a drawing that belongs to the
-        // given sequence and step. A prefix already present in
-        // known_prefixes (see MakePrefix) is replaced, not stacked.
-        private static string BuildNameCore(
-            string original,
-            string sequence,
-            string step,
-            IEnumerable<string> known_prefixes)
-        {
-            string prefix = MakePrefix(sequence, step);
-
-            if (original.StartsWith(
-                prefix, StringComparison.OrdinalIgnoreCase))
-                return original;
-
-            return prefix + GetBaseName(original, known_prefixes);
-        }
-
-        // The name without a "<Sequence> - <Step> - " prefix that is in
-        // known_prefixes (the longest match is removed).
-        public static string GetBaseName(
-            string original,
-            IEnumerable<string> known_prefixes)
-        {
-            string longest = "";
-
-            if (known_prefixes != null)
-            {
-                foreach (string known in known_prefixes)
-                {
-                    if (known.Length > longest.Length &&
-                        original.StartsWith(
-                            known, StringComparison.OrdinalIgnoreCase))
-                        longest = known;
-                }
-            }
-
-            return original.Substring(longest.Length);
-        }
-
-        // "<Sequence> - <Step> - ", leaving out an empty part.
-        public static string MakePrefix(string sequence, string step)
-        {
-            List<string> parts = new List<string>();
-
-            sequence = Clean(sequence);
-            step = Clean(step);
-
-            if (sequence.Length > 0)
-                parts.Add(sequence);
-
-            if (step.Length > 0)
-                parts.Add(step);
-
-            return string.Join(SEPARATOR, parts) + SEPARATOR;
         }
 
         public static string SaveWithSequenceStep(
@@ -117,8 +45,8 @@ namespace FlowPath
 
             Editor editor = doc.Editor;
 
-            if (Clean(sequence_text).Length == 0 &&
-                Clean(step_text).Length == 0)
+            if (FlowPathNaming.Clean(sequence_text).Length == 0 &&
+                FlowPathNaming.Clean(step_text).Length == 0)
             {
                 editor.WriteMessage(
                     "\nEnter Sequence and/or Step in the Flow Path palette first.");
@@ -142,7 +70,7 @@ namespace FlowPath
                     Application.GetSystemVariable("SAVEFILEPATH"));
             }
 
-            string name = BuildName(
+            string name = FlowPathNaming.BuildName(
                 Path.GetFileNameWithoutExtension(doc.Name),
                 sequence_text,
                 step_text,
@@ -267,17 +195,6 @@ namespace FlowPath
             }
 
             return renamed;
-        }
-
-        // Removes characters that are not allowed in file names.
-        internal static string Clean(string text)
-        {
-            text = text.Trim();
-
-            foreach (char c in Path.GetInvalidFileNameChars())
-                text = text.Replace(c, '_');
-
-            return text;
         }
     }
 }
