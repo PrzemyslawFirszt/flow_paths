@@ -18,7 +18,7 @@ namespace FlowPath
         private const int LEVEL_DRAWING = 2;
 
         private readonly TreeView tree;
-        private readonly Label status;
+        private readonly TextBox status;
         private readonly ToolTip tooltips;
 
         // The list file in use and its folder (the project folder).
@@ -54,11 +54,17 @@ namespace FlowPath
                 ShowNodeToolTips = true
             };
 
-            status = new Label
+            // A read-only text box so messages can be selected and
+            // copied (Ctrl+C or right-click).
+            status = new TextBox
             {
                 Dock = DockStyle.Bottom,
-                Height = 34,
-                Padding = new Padding(4, 2, 4, 2)
+                Height = 52,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.None,
+                BackColor = SystemColors.Control
             };
 
             tooltips = new ToolTip();
@@ -503,12 +509,19 @@ namespace FlowPath
         }
 
         // Saves every open drawing of the list that has unsaved changes.
-        // Runs inside the FPSAVEALL command.
+        // Runs inside the FPSAVEALL command; the drawings are saved one
+        // after the other by FlowPathSaveAll.
         public void SaveAll()
         {
             if (folder == null)
             {
                 ShowStatus("Load a project first.", true);
+                return;
+            }
+
+            if (FlowPathSaveAll.Running)
+            {
+                ShowStatus("Save All is already running.", true);
                 return;
             }
 
@@ -522,60 +535,40 @@ namespace FlowPath
                     foreach (TreeNode node in step.Nodes)
                         listed.Add(GetFullPath(node));
 
-            DocumentCollection documents = AcApp.DocumentManager;
-            Document active = documents.MdiActiveDocument;
+            List<string> to_save = new List<string>();
 
-            int saved = 0;
-            List<string> failed = new List<string>();
-
-            foreach (Document doc in documents)
+            foreach (Document doc in AcApp.DocumentManager)
             {
                 bool is_dirty;
 
-                if (!doc.IsNamedDrawing ||
-                    doc.IsReadOnly ||
-                    !listed.Contains(doc.Name) ||
-                    !dirty.TryGetValue(doc.Name, out is_dirty) ||
-                    !is_dirty)
-                    continue;
-
-                try
-                {
-                    if (doc == active)
-                    {
-                        doc.Editor.Command("_.QSAVE");
-                    }
-                    else
-                    {
-                        using (doc.LockDocument())
-                        {
-                            doc.Database.SaveAs(
-                                doc.Name,
-                                true,
-                                DwgVersion.Current,
-                                doc.Database.SecurityParameters);
-                        }
-                    }
-
-                    SetDirty(doc.Name, false);
-                    saved++;
-                }
-                catch (Exception ex)
-                {
-                    failed.Add(Path.GetFileName(doc.Name) +
-                        " (" + ex.Message + ")");
-                }
+                if (doc.IsNamedDrawing &&
+                    !doc.IsReadOnly &&
+                    listed.Contains(doc.Name) &&
+                    dirty.TryGetValue(doc.Name, out is_dirty) &&
+                    is_dirty)
+                    to_save.Add(doc.Name);
             }
 
-            UpdateDirtyMarks();
+            if (to_save.Count == 0)
+            {
+                ShowStatus("Nothing to save.");
+                return;
+            }
 
-            if (failed.Count > 0)
-                ShowStatus(
-                    "Could not save: " + string.Join(", ", failed), true);
-            else
-                ShowStatus(saved == 0
-                    ? "Nothing to save."
-                    : "Saved " + saved + " drawing(s).");
+            FlowPathSaveAll.Start(
+                to_save,
+                (saved, failed) =>
+                {
+                    SampleActiveDocument();
+                    UpdateDirtyMarks();
+
+                    if (failed.Count > 0)
+                        ShowStatus(
+                            "Could not save: " + string.Join(", ", failed),
+                            true);
+                    else
+                        ShowStatus("Saved " + saved + " drawing(s).");
+                });
         }
 
         // ---- Buttons ------------------------------------------------

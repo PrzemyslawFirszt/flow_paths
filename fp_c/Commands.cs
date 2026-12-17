@@ -184,6 +184,13 @@ namespace FlowPath
                 list_control.SaveAll();
         }
 
+        // Runs after QSAVE in each drawing saved by Save All.
+        [CommandMethod("FPSAVENEXT")]
+        public static void SaveNext()
+        {
+            FlowPathSaveAll.SavedCurrent();
+        }
+
         // Prints every drawing in the Sequences tab, in tree order.
         [CommandMethod("FPPRINTALL", CommandFlags.Session)]
         public static void PrintAll()
