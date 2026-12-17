@@ -3,3 +3,5 @@ fp_c/bin/
 fp_c/obj/
 fp_c/FlowPath.dll
 fp_c/deploy/FlowPath.dll
+fp_tests/bin/
+fp_tests/obj/

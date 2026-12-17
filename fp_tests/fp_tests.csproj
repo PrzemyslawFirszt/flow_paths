@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the parts of the plugin that do not need AutoCAD.
+       Run with: dotnet run (from the fp_tests folder)
+       The sources are linked from fp_c, so nothing is copied. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\fp_c\FlowPathList.cs" />
+    <Compile Include="..\fp_c\FlowPathNaming.cs" />
+    <Compile Include="..\fp_c\FlowPathPaths.cs" />
+  </ItemGroup>
+
+</Project>
