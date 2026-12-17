@@ -21,10 +21,23 @@ namespace FlowPath
                 null);
         }
 
+        // File name (without extension) for a drawing in the given
+        // sequence and step, in upper case.
+        public static string BuildName(
+            string original,
+            string sequence,
+            string step,
+            IEnumerable<string> known_prefixes)
+        {
+            return BuildNameCore(
+                original, sequence, step, known_prefixes)
+                .ToUpperInvariant();
+        }
+
         // File name (without extension) for a drawing that belongs to the
         // given sequence and step. A prefix already present in
         // known_prefixes (see MakePrefix) is replaced, not stacked.
-        public static string BuildName(
+        private static string BuildNameCore(
             string original,
             string sequence,
             string step,

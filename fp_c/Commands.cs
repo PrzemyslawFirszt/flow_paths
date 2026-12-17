@@ -26,6 +26,11 @@ namespace FlowPath
                 Application.DocumentManager.DocumentBecameCurrent +=
                     (s, e) =>
                     {
+                        // The batch print switches drawings; leave the
+                        // palette values alone while it runs.
+                        if (FlowPathBatch.Running)
+                            return;
+
                         LoadHeader(e.Document);
 
                         if (control != null)
@@ -168,6 +173,23 @@ namespace FlowPath
         public static void SaveWithSequenceStep()
         {
             FlowPathSave.SaveWithSequenceStep();
+        }
+
+        // Prints every drawing in the Sequences tab, in tree order.
+        [CommandMethod("FPPRINTALL", CommandFlags.Session)]
+        public static void PrintAll()
+        {
+            if (list_control == null)
+                return;
+
+            FlowPathBatch.Start(list_control.GetDrawingPathsInOrder());
+        }
+
+        // Internal: plots the drawing the batch has just opened.
+        [CommandMethod("FPBATCHPLOT")]
+        public static void BatchPlot()
+        {
+            FlowPathBatch.PlotCurrent();
         }
 
         [CommandMethod("PFP")]

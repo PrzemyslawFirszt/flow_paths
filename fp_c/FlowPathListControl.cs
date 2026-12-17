@@ -81,6 +81,9 @@ namespace FlowPath
             AddButton(toolbar, "Open", OpenSelected,
                 "Open the selected drawing (or double-click it)");
 
+            AddButton(toolbar, "Print All", RequestPrintAll,
+                "Print every drawing to PDF in the order shown (command FPPRINTALL)");
+
             AddButton(toolbar, "Refresh", () => Reload(true),
                 "Re-read the list file");
 
@@ -373,6 +376,55 @@ namespace FlowPath
             tree.SelectedNode = step;
 
             Save();
+        }
+
+        private void RequestPrintAll()
+        {
+            Document doc = AcApp.DocumentManager.MdiActiveDocument;
+
+            if (doc == null)
+                return;
+
+            doc.SendStringToExecute(
+                "\x03\x03_FPPRINTALL ", true, false, false);
+        }
+
+        // Full paths of every drawing in the list, in tree order.
+        // Missing files are skipped and reported on the status line.
+        public List<string> GetDrawingPathsInOrder()
+        {
+            List<string> paths = new List<string>();
+            List<string> missing = new List<string>();
+
+            if (folder == null)
+            {
+                ShowStatus("Save the drawing to use the list.", true);
+                return paths;
+            }
+
+            foreach (TreeNode sequence in tree.Nodes)
+            {
+                foreach (TreeNode step in sequence.Nodes)
+                {
+                    foreach (TreeNode drawing in step.Nodes)
+                    {
+                        string path = Path.GetFullPath(
+                            Path.Combine(folder, (string)drawing.Tag));
+
+                        if (File.Exists(path))
+                            paths.Add(path);
+                        else
+                            missing.Add(drawing.Text);
+                    }
+                }
+            }
+
+            if (missing.Count > 0)
+                ShowStatus(
+                    "Skipped (file not found): " +
+                    string.Join(", ", missing), true);
+
+            return paths;
         }
 
         // Button: SAVEAS has to run as a command, so start FPADDCURRENT.

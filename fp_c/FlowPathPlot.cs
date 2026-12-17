@@ -10,6 +10,13 @@ namespace FlowPath
     {
         public static void PrintPdf()
         {
+            PrintPdf("");
+        }
+
+        // The PDF is named "<prefix><drawing name>.pdf"; the batch print
+        // uses the prefix to number the files.
+        public static void PrintPdf(string name_prefix)
+        {
             Document doc =
                 Application.DocumentManager.MdiActiveDocument;
 
@@ -22,6 +29,7 @@ namespace FlowPath
 
             string pdf_file_name = Path.Combine(
                 FlowPathSettings.PdfFolder,
+                name_prefix +
                 Path.GetFileNameWithoutExtension(doc.Name) + ".pdf");
 
             object old_transparency =
