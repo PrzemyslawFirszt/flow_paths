@@ -1,6 +1,7 @@
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace FlowPath
@@ -66,11 +67,12 @@ namespace FlowPath
             }
         }
 
-        private static void PlotPaperSpace(
-            Editor editor,
-            string pdf_file_name)
+        // The -PLOT answers both routes have in common, up to and
+        // including "plot with lineweights".
+        private static List<object> CommonPlotAnswers()
         {
-            editor.Command(
+            return new List<object>
+            {
                 "-plot",
                 "Y",                // detailed plot configuration
                 "",                 // layout name - use default
@@ -84,38 +86,44 @@ namespace FlowPath
                 "C",                // offset: centre
                 "Y",                // plot with plot styles
                 "monochrome.ctb",   // plot style table
-                "Y",                // plot with lineweights
+                "Y"                 // plot with lineweights
+            };
+        }
+
+        private static void PlotPaperSpace(
+            Editor editor,
+            string pdf_file_name)
+        {
+            List<object> answers = CommonPlotAnswers();
+
+            answers.AddRange(new object[]
+            {
                 "Y",                // scale lineweights
                 "Y",                // plot paper space first
                 "N",                // hide paper space objects
                 pdf_file_name,
                 "N",                // save changes to page setup
-                "Y");               // proceed with plot
+                "Y"                 // proceed with plot
+            });
+
+            editor.Command(answers.ToArray());
         }
 
         private static void PlotModelSpace(
             Editor editor,
             string pdf_file_name)
         {
-            editor.Command(
-                "-plot",
-                "Y",                // detailed plot configuration
-                "",                 // layout name - use default
-                "DWG To PDF.pc3",   // output device
-                "ISO full bleed A4 (210.00 x 297.00 MM)",
-                "M",                // paper units: millimetres
-                "L",                // orientation: landscape
-                "Y",                // plot upside down
-                "E",                // plot area: extents
-                "F",                // scale: fit
-                "C",                // offset: centre
-                "Y",                // plot with plot styles
-                "monochrome.ctb",   // plot style table
-                "Y",                // plot with lineweights
+            List<object> answers = CommonPlotAnswers();
+
+            answers.AddRange(new object[]
+            {
                 "A",                // shade plot: as displayed
                 pdf_file_name,
                 "N",                // save changes to page setup
-                "Y");               // proceed with plot
+                "Y"                 // proceed with plot
+            });
+
+            editor.Command(answers.ToArray());
         }
     }
 }
