@@ -26,6 +26,10 @@ namespace FlowPath
                 throw new InvalidOperationException(
                     "Instrument geometry has zero width.");
 
+            // Marking an instrument again replaces its earlier highlight.
+            EraseExistingHighlights(
+                tr, db, db.CurrentSpaceId, x1, y1, side);
+
             ObjectId definition_id = GetOrCreateDefinition(
                 tr, db, state);
 
@@ -55,6 +59,56 @@ namespace FlowPath
             AddAttributeReference(tr, reference, state);
 
             return reference.ObjectId;
+        }
+
+        // Erases the highlight blocks already placed on this instrument
+        // (same insertion point and size) in the given space.
+        private static void EraseExistingHighlights(
+            Transaction tr,
+            Database db,
+            ObjectId space_id,
+            double x,
+            double y,
+            double side)
+        {
+            BlockTable block_table =
+                (BlockTable)tr.GetObject(
+                    db.BlockTableId, OpenMode.ForRead);
+
+            double tolerance = side * 0.01;
+
+            foreach (FlowPathState state in FlowPathStates.All)
+            {
+                string name =
+                    FlowPathNames.HIGHLIGHT_BLOCK_PREFIX + state.Code;
+
+                if (!block_table.Has(name))
+                    continue;
+
+                BlockTableRecord definition =
+                    (BlockTableRecord)tr.GetObject(
+                        block_table[name], OpenMode.ForRead);
+
+                foreach (ObjectId id in
+                    definition.GetBlockReferenceIds(true, true))
+                {
+                    if (id.IsErased)
+                        continue;
+
+                    BlockReference reference =
+                        (BlockReference)tr.GetObject(
+                            id, OpenMode.ForRead);
+
+                    if (reference.OwnerId != space_id ||
+                        Math.Abs(reference.Position.X - x) > tolerance ||
+                        Math.Abs(reference.Position.Y - y) > tolerance ||
+                        Math.Abs(reference.ScaleFactors.X - side) > tolerance)
+                        continue;
+
+                    reference.UpgradeOpen();
+                    reference.Erase();
+                }
+            }
         }
 
         private static ObjectId GetOrCreateDefinition(
