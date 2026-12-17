@@ -77,7 +77,7 @@ namespace FlowPath
             };
 
             btn_save.Click += (s, e) =>
-                RunAutoCadCommand("FPSAVE");
+                FlowPathCommandLine.Run("FPSAVE");
 
             Button btn_header = new Button
             {
@@ -86,7 +86,7 @@ namespace FlowPath
             };
 
             btn_header.Click += (s, e) =>
-                RunAutoCadCommand("FPHEADER");
+                FlowPathCommandLine.Run("FPHEADER");
 
             Button btn_fp = new Button
             {
@@ -113,16 +113,16 @@ namespace FlowPath
             };
 
             btn_fp.Click += (s, e) =>
-                RunAutoCadCommand("FP");
+                FlowPathCommandLine.Run("FP");
 
             btn_fpc.Click += (s, e) =>
-                RunAutoCadCommand("FPC");
+                FlowPathCommandLine.Run("FPC");
 
             btn_fpi.Click += (s, e) =>
-                RunAutoCadCommand("FPI");
+                FlowPathCommandLine.Run("FPI");
 
             btn_pfp.Click += (s, e) =>
-                RunAutoCadCommand("PFP");
+                FlowPathCommandLine.Run("PFP");
 
             // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
             // Row 2: lines. Row 3: Print PDF and Save.
@@ -330,16 +330,8 @@ namespace FlowPath
 
         private static void SetLineWidthDisplay(bool show)
         {
-            Document doc =
-                Autodesk.AutoCAD.ApplicationServices.Application
-                    .DocumentManager.MdiActiveDocument;
-
-            if (doc == null)
-                return;
-
-            doc.SendStringToExecute(
-                "\x03\x03LWDISPLAY " + (show ? "1" : "0") + " ",
-                true, false, false);
+            FlowPathCommandLine.Run(
+                "LWDISPLAY " + (show ? "1" : "0"));
         }
 
         // Shows the current Sequence and Step settings.
@@ -600,18 +592,5 @@ namespace FlowPath
             }
         }
 
-        private static void RunAutoCadCommand(string command)
-        {
-            Document doc =
-                Autodesk.AutoCAD.ApplicationServices.Application
-                    .DocumentManager.MdiActiveDocument;
-
-            if (doc == null)
-                return;
-
-            doc.SendStringToExecute(
-                "\x03\x03_" + command + " ",
-                true, false, false);
-        }
     }
 }

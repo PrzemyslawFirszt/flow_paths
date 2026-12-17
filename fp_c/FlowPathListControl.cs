@@ -601,13 +601,7 @@ namespace FlowPath
 
         private void RequestSaveAll()
         {
-            Document doc = AcApp.DocumentManager.MdiActiveDocument;
-
-            if (doc == null)
-                return;
-
-            doc.SendStringToExecute(
-                "\x03\x03_FPSAVEALL ", true, false, false);
+            FlowPathCommandLine.Run("FPSAVEALL");
         }
 
         // Saves every open drawing of the list that has unsaved changes.
@@ -743,13 +737,7 @@ namespace FlowPath
 
         private void RequestPrintAll()
         {
-            Document doc = AcApp.DocumentManager.MdiActiveDocument;
-
-            if (doc == null)
-                return;
-
-            doc.SendStringToExecute(
-                "\x03\x03_FPPRINTALL ", true, false, false);
+            FlowPathCommandLine.Run("FPPRINTALL");
         }
 
         // Full paths of every drawing in the list, in tree order.
@@ -803,8 +791,7 @@ namespace FlowPath
                 return;
             }
 
-            doc.SendStringToExecute(
-                "\x03\x03_FPADDCURRENT ", true, false, false);
+            FlowPathCommandLine.Run("FPADDCURRENT");
         }
 
         // Runs as the FPADDCURRENT command: saves the active drawing
