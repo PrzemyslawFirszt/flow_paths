@@ -17,6 +17,9 @@ namespace FlowPath
         private const int LEVEL_STEP = 1;
         private const int LEVEL_DRAWING = 2;
 
+        private const string NO_PROJECT_MESSAGE =
+            "Save the drawing or use Load Project to use the list.";
+
         private readonly TreeView tree;
         private readonly TextBox status;
         private readonly ToolTip tooltips;
@@ -276,7 +279,7 @@ namespace FlowPath
 
                 if (folder == null)
                 {
-                    ShowStatus("Save the drawing or use Load Project to use the list.");
+                    ShowStatus(NO_PROJECT_MESSAGE);
                     return;
                 }
 
@@ -454,6 +457,15 @@ namespace FlowPath
             return node;
         }
 
+        // Every drawing node, in tree order.
+        private IEnumerable<TreeNode> DrawingNodes()
+        {
+            foreach (TreeNode sequence in tree.Nodes)
+                foreach (TreeNode step in sequence.Nodes)
+                    foreach (TreeNode node in step.Nodes)
+                        yield return node;
+        }
+
         // Path of a drawing node relative to the project folder.
         private static string RelativePath(TreeNode node)
         {
@@ -466,18 +478,6 @@ namespace FlowPath
                 node = node.Parent;
 
             return node != null && node.Level == level ? node : null;
-        }
-
-        private static bool HasName(TreeNodeCollection nodes, string name)
-        {
-            foreach (TreeNode node in nodes)
-            {
-                if (node.Text.Equals(
-                    name, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return false;
         }
 
         // Putting a node on the selection sets Sequence / Step in the
@@ -503,7 +503,7 @@ namespace FlowPath
             if (folder != null)
                 return true;
 
-            ShowStatus("Save the drawing or use Load Project to use the list.", true);
+            ShowStatus(NO_PROJECT_MESSAGE, true);
 
             return false;
         }
@@ -573,20 +573,18 @@ namespace FlowPath
 
             SampleActiveDocument();
 
-            foreach (TreeNode sequence in tree.Nodes)
-                foreach (TreeNode step in sequence.Nodes)
-                    foreach (TreeNode node in step.Nodes)
-                    {
-                        bool is_dirty;
+            foreach (TreeNode node in DrawingNodes())
+            {
+                bool is_dirty;
 
-                        dirty.TryGetValue(GetFullPath(node), out is_dirty);
+                dirty.TryGetValue(GetFullPath(node), out is_dirty);
 
-                        string text = Path.GetFileName(RelativePath(node)) +
-                            (is_dirty ? DIRTY_MARK : "");
+                string text = Path.GetFileName(RelativePath(node)) +
+                    (is_dirty ? DIRTY_MARK : "");
 
-                        if (node.Text != text)
-                            node.Text = text;
-                    }
+                if (node.Text != text)
+                    node.Text = text;
+            }
         }
 
         private void OnDocumentToBeDeactivated(
@@ -636,10 +634,8 @@ namespace FlowPath
             HashSet<string> listed =
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (TreeNode sequence in tree.Nodes)
-                foreach (TreeNode step in sequence.Nodes)
-                    foreach (TreeNode node in step.Nodes)
-                        listed.Add(GetFullPath(node));
+            foreach (TreeNode node in DrawingNodes())
+                listed.Add(GetFullPath(node));
 
             List<string> to_save = new List<string>();
             List<string> read_only = new List<string>();
@@ -702,7 +698,7 @@ namespace FlowPath
             if (name == null)
                 return;
 
-            if (HasName(tree.Nodes, name))
+            if (FindNode(tree.Nodes, name) != null)
             {
                 ShowStatus("That sequence already exists.", true);
                 return;
@@ -732,7 +728,7 @@ namespace FlowPath
             if (name == null)
                 return;
 
-            if (HasName(sequence.Nodes, name))
+            if (FindNode(sequence.Nodes, name) != null)
             {
                 ShowStatus("That step already exists in the sequence.", true);
                 return;
@@ -765,26 +761,18 @@ namespace FlowPath
 
             if (folder == null)
             {
-                ShowStatus("Save the drawing or use Load Project to use the list.", true);
+                ShowStatus(NO_PROJECT_MESSAGE, true);
                 return paths;
             }
 
-            foreach (TreeNode sequence in tree.Nodes)
+            foreach (TreeNode drawing in DrawingNodes())
             {
-                foreach (TreeNode step in sequence.Nodes)
-                {
-                    foreach (TreeNode drawing in step.Nodes)
-                    {
-                        string path = Path.GetFullPath(
-                            Path.Combine(folder, RelativePath(drawing)));
+                string path = GetFullPath(drawing);
 
-                        if (File.Exists(path))
-                            paths.Add(path);
-                        else
-                            missing.Add(
-                                Path.GetFileName(RelativePath(drawing)));
-                    }
-                }
+                if (File.Exists(path))
+                    paths.Add(path);
+                else
+                    missing.Add(Path.GetFileName(RelativePath(drawing)));
             }
 
             if (missing.Count > 0)
