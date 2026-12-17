@@ -15,6 +15,12 @@ namespace FlowPath
         private readonly List<Label> details = new List<Label>();
         private TextBox sequence_box;
         private TextBox step_box;
+        private NumericUpDown text_size_box;
+        private CheckBox line_width_box;
+        private bool syncing;
+
+        // True while the boxes are filled by the program, not typed in.
+        private bool refreshing;
 
         private const int ROW_MIN_WIDTH = 265;
         private const int ROW_HEIGHT = 54;
@@ -64,71 +70,6 @@ namespace FlowPath
             command_bar.RowStyles.Add(
                 new RowStyle(SizeType.Absolute, 36));
 
-            Button btn_save = new Button
-            {
-                Text = "Save As Sequence - Step",
-                Dock = DockStyle.Fill
-            };
-
-            btn_save.Click += (s, e) =>
-                RunAutoCadCommand("FPSAVE");
-
-            Button btn_header = new Button
-            {
-                Text = "Place Sequence / Step",
-                Dock = DockStyle.Fill
-            };
-
-            btn_header.Click += (s, e) =>
-                RunAutoCadCommand("FPHEADER");
-
-            Button btn_fp = new Button
-            {
-                Text = "Mark Instrument",
-                Dock = DockStyle.Fill
-            };
-
-            Button btn_fpc = new Button
-            {
-                Text = "Continuous Line",
-                Dock = DockStyle.Fill
-            };
-
-            Button btn_fpi = new Button
-            {
-                Text = "Intermittent Line",
-                Dock = DockStyle.Fill
-            };
-
-            Button btn_pfp = new Button
-            {
-                Text = "Print PDF",
-                Dock = DockStyle.Fill
-            };
-
-            btn_fp.Click += (s, e) =>
-                RunAutoCadCommand("FP");
-
-            btn_fpc.Click += (s, e) =>
-                RunAutoCadCommand("FPC");
-
-            btn_fpi.Click += (s, e) =>
-                RunAutoCadCommand("FPI");
-
-            btn_pfp.Click += (s, e) =>
-                RunAutoCadCommand("PFP");
-
-            // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
-            // Row 2: lines. Row 3: Print PDF and Save.
-            command_bar.Controls.Add(btn_header, 0, 0);
-            command_bar.SetColumnSpan(btn_header, 2);
-            command_bar.Controls.Add(btn_fp, 0, 1);
-            command_bar.SetColumnSpan(btn_fp, 2);
-            command_bar.Controls.Add(btn_fpc, 0, 2);
-            command_bar.Controls.Add(btn_fpi, 1, 2);
-            command_bar.Controls.Add(btn_pfp, 0, 3);
-            command_bar.Controls.Add(btn_save, 1, 3);
-
             command_tooltips = new ToolTip
             {
                 AutoPopDelay = 10000,
@@ -136,31 +77,47 @@ namespace FlowPath
                 ReshowDelay = 100
             };
 
-            command_tooltips.SetToolTip(
-                btn_fp,
-                "Mark instrument highlights. Command: FP");
+            // Row 0: Sequence / Step box. Row 1: large Mark Instrument.
+            // Row 2: lines. Row 3: Print PDF and Save.
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 0,
+                "Place Sequence / Step",
+                () => FlowPathCommandLine.Run("FPHEADER"),
+                "Draw the Sequence / Step box. Command: FPHEADER", 2);
 
-            command_tooltips.SetToolTip(
-                btn_fpc,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 1,
+                "Mark Instrument",
+                () => FlowPathCommandLine.Run("FP"),
+                "Mark instrument highlights. Command: FP", 2);
+
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 2,
+                "Continuous Line",
+                () => FlowPathCommandLine.Run("FPC"),
                 "Draw continuous Flow Path lines. Command: FPC");
 
-            command_tooltips.SetToolTip(
-                btn_fpi,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 1, 2,
+                "Intermittent Line",
+                () => FlowPathCommandLine.Run("FPI"),
                 "Draw intermittent Flow Path lines. Command: FPI");
 
-            command_tooltips.SetToolTip(
-                btn_pfp,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 0, 3,
+                "Print PDF",
+                () => FlowPathCommandLine.Run("PFP"),
                 "Print Flow Path to PDF. Command: PFP");
 
-            command_tooltips.SetToolTip(
-                btn_header,
-                "Draw the Sequence / Step box. Command: FPHEADER");
-
-            command_tooltips.SetToolTip(
-                btn_save,
+            FlowPathUi.AddButton(
+                command_bar, command_tooltips, 1, 3,
+                "Save As Sequence - Step",
+                () => FlowPathCommandLine.Run("FPSAVE"),
                 "Save as Sequence - Step - file name. Command: FPSAVE");
 
             Controls.Add(command_bar);
+
+            Controls.Add(CreateBottomPanel());
 
             // Sequence and Step inputs sit above the buttons.
             Controls.Add(CreateStepPanel());
@@ -210,10 +167,20 @@ namespace FlowPath
             };
 
             sequence_box.TextChanged += (s, e) =>
+            {
                 FlowPathSettings.Sequence = sequence_box.Text;
 
+                if (!refreshing)
+                    FlowPathSettings.HeaderFromDrawing = false;
+            };
+
             step_box.TextChanged += (s, e) =>
+            {
                 FlowPathSettings.Step = step_box.Text;
+
+                if (!refreshing)
+                    FlowPathSettings.HeaderFromDrawing = false;
+            };
 
             panel.Controls.Add(CreateStepLabel("Sequence"), 0, 0);
             panel.Controls.Add(sequence_box, 1, 0);
@@ -223,11 +190,117 @@ namespace FlowPath
             return panel;
         }
 
+        // Text size setting and line width display switch.
+        private TableLayoutPanel CreateBottomPanel()
+        {
+            TableLayoutPanel panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                ColumnCount = 3,
+                RowCount = 1,
+                Height = 36,
+                Padding = new Padding(2, 4, 5, 4)
+            };
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Absolute, 70));
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Absolute, 80));
+
+            panel.ColumnStyles.Add(
+                new ColumnStyle(SizeType.Percent, 100));
+
+            panel.RowStyles.Add(
+                new RowStyle(SizeType.Percent, 100));
+
+            text_size_box = new NumericUpDown
+            {
+                Dock = DockStyle.Fill,
+                DecimalPlaces = 1,
+                Increment = 0.5m,
+                Minimum = 0m,
+                Maximum = 1000m,
+                Value = (decimal)FlowPathSettings.FlowPathTextHeight
+            };
+
+            text_size_box.ValueChanged += (s, e) =>
+            {
+                FlowPathSettings.FlowPathTextHeight =
+                    (double)text_size_box.Value;
+
+                FlowPathSettings.Save();
+            };
+
+            line_width_box = new CheckBox
+            {
+                Text = "Show line width",
+                Padding = new Padding(10, 0, 0, 0),
+                Dock = DockStyle.Fill,
+                AutoSize = false
+            };
+
+            SyncLineWidth();
+
+            line_width_box.CheckedChanged += (s, e) =>
+            {
+                if (!syncing)
+                    SetLineWidthDisplay(line_width_box.Checked);
+            };
+
+            panel.Controls.Add(CreateStepLabel("FP text"), 0, 0);
+            panel.Controls.Add(text_size_box, 1, 0);
+            panel.Controls.Add(line_width_box, 2, 0);
+
+            command_tooltips.SetToolTip(
+                text_size_box,
+                "Height of the Flow Path text (P, V, VI, SO, SC, ST). 0 = automatic");
+
+            command_tooltips.SetToolTip(
+                line_width_box,
+                "Show or hide line widths in AutoCAD (LWDISPLAY)");
+
+            return panel;
+        }
+
+        // Matches the check box to the LWDISPLAY system variable.
+        public void SyncLineWidth()
+        {
+            syncing = true;
+
+            try
+            {
+                line_width_box.Checked =
+                    Convert.ToInt32(
+                        Autodesk.AutoCAD.ApplicationServices.Application
+                            .GetSystemVariable("LWDISPLAY")) != 0;
+            }
+            finally
+            {
+                syncing = false;
+            }
+        }
+
+        private static void SetLineWidthDisplay(bool show)
+        {
+            FlowPathCommandLine.Run(
+                "LWDISPLAY " + (show ? "1" : "0"));
+        }
+
         // Shows the current Sequence and Step settings.
         public void RefreshHeader()
         {
-            sequence_box.Text = FlowPathSettings.Sequence;
-            step_box.Text = FlowPathSettings.Step;
+            refreshing = true;
+
+            try
+            {
+                sequence_box.Text = FlowPathSettings.Sequence;
+                step_box.Text = FlowPathSettings.Step;
+            }
+            finally
+            {
+                refreshing = false;
+            }
         }
 
         private static Label CreateStepLabel(string text)
@@ -251,8 +324,10 @@ namespace FlowPath
 
             RadioButton radio = new RadioButton
             {
-                Location = new Point(2, 16),
+                Location = new Point(2, 15),
                 Size = new Size(22, 24),
+                AutoSize = false,
+                CheckAlign = ContentAlignment.MiddleCenter,
                 AccessibleName = code + ": " + description
             };
 
@@ -272,8 +347,9 @@ namespace FlowPath
             Label name = new Label
             {
                 Text = code,
-                Location = new Point(69, 6),
-                Size = new Size(39, 35),
+                Location = new Point(69, 0),
+                Size = new Size(39, ROW_HEIGHT),
+                TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font(
                     Font.FontFamily, 12, FontStyle.Bold),
                 Cursor = Cursors.Hand
@@ -282,8 +358,9 @@ namespace FlowPath
             Label detail = new Label
             {
                 Text = description,
-                Location = new Point(DETAIL_LEFT, 6),
-                Size = new Size(150, 44),
+                Location = new Point(DETAIL_LEFT, 0),
+                Size = new Size(150, ROW_HEIGHT),
+                TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true,
                 Cursor = Cursors.Hand
             };
@@ -306,6 +383,7 @@ namespace FlowPath
                 }
 
                 FlowPathSettings.State = code;
+                FlowPathSettings.Save();
             };
 
             row.Controls.Add(radio);
@@ -468,18 +546,5 @@ namespace FlowPath
             }
         }
 
-        private static void RunAutoCadCommand(string command)
-        {
-            Document doc =
-                Autodesk.AutoCAD.ApplicationServices.Application
-                    .DocumentManager.MdiActiveDocument;
-
-            if (doc == null)
-                return;
-
-            doc.SendStringToExecute(
-                "\x03\x03_" + command + " ",
-                true, false, false);
-        }
     }
 }

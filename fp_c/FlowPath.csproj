@@ -6,6 +6,9 @@
     <OutputType>Library</OutputType>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <LangVersion>latest</LangVersion>
+
+    <!-- Shown on the About tab as v1.0. Change it together with the git tag. -->
+    <Version>1.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,8 +35,13 @@
     
 <Target Name="PostBuild" AfterTargets="Build">
   <MakeDir Directories="$(ProjectDir)deploy" />
+  <!-- AutoCAD locks a loaded DLL. A failed copy is then only a warning
+       (the build itself succeeded); restart AutoCAD to pick up the new DLL. -->
   <Copy SourceFiles="$(TargetPath)"
-        DestinationFolder="$(ProjectDir)deploy" />
+        DestinationFolder="$(ProjectDir)deploy"
+        Retries="1"
+        RetryDelayMilliseconds="200"
+        ContinueOnError="true" />
 </Target>
 
 </Project>

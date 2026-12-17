@@ -10,6 +10,13 @@ namespace FlowPath
         private const string DASH_LINETYPE = "FP_DASH50";
         private const double DASH_LINETYPE_SCALE = 0.5;
 
+        // LWDISPLAY as it was before the first pick of a run of picks;
+        // null when no run is active.
+        private static object saved_lwdisplay;
+
+        // Copies one picked object. The command then starts itself again
+        // for the next pick, so every copy is its own undo step (Ctrl+Z
+        // removes the last copy only). Enter / Esc ends the run.
         public static void CopyToLayer(
             string layer_name,
             bool intermittent)
@@ -27,23 +34,28 @@ namespace FlowPath
             if (intermittent)
                 EnsureLinetype(doc.Database);
 
-            object old_lwdisplay =
-                Application.GetSystemVariable("LWDISPLAY");
+            bool again = false;
 
             try
             {
+                // Line widths stay on for the whole run of picks.
+                if (saved_lwdisplay == null)
+                {
+                    saved_lwdisplay =
+                        Application.GetSystemVariable("LWDISPLAY");
+
+                    editor.WriteMessage(
+                        "\nSelect object to copy. ESC to finish.");
+                }
+
                 Application.SetSystemVariable("LWDISPLAY", 1);
 
-                editor.WriteMessage(
-                    "\nSelect object to copy. ESC to finish.");
+                PromptEntityResult selection =
+                    editor.GetEntity("\nSelect object: ");
 
-                while (true)
+                if (selection.Status == PromptStatus.OK)
                 {
-                    PromptEntityResult selection =
-                        editor.GetEntity("\nSelect object: ");
-
-                    if (selection.Status != PromptStatus.OK)
-                        break;
+                    again = true;
 
                     try
                     {
@@ -55,16 +67,26 @@ namespace FlowPath
                     }
                     catch (System.Exception ex)
                     {
-                        editor.WriteMessage(
-                            "\nFlow Path error: " + ex.Message);
+                        FlowPathLog.Error(
+                            editor, "Flow Path error", ex);
                     }
                 }
             }
             finally
             {
-                Application.SetSystemVariable(
-                    "LWDISPLAY", old_lwdisplay);
+                if (!again && saved_lwdisplay != null)
+                {
+                    Application.SetSystemVariable(
+                        "LWDISPLAY", saved_lwdisplay);
+
+                    saved_lwdisplay = null;
+                }
             }
+
+            if (again)
+                doc.SendStringToExecute(
+                    intermittent ? "_FPI " : "_FPC ",
+                    true, false, false);
         }
 
         private static void CopyEntity(

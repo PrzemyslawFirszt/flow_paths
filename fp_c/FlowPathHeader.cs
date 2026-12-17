@@ -1,5 +1,4 @@
 using Autodesk.AutoCAD.ApplicationServices;
-using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
@@ -39,44 +38,54 @@ namespace FlowPath
         // Box height, in text heights.
         private const double BOX_HEIGHT_RATIO = 5.0;
 
-        public static void Place()
+        // Places the plate using the Sequence and Step from the palette.
+        // Returns false if nothing was placed.
+        public static bool Place()
+        {
+            return Place(FlowPathSettings.Sequence, FlowPathSettings.Step);
+        }
+
+        // Places the plate in the active drawing: in a layout it goes
+        // 10, 10 from the top left of the paper; in model space the top
+        // left corner is picked. Replaces any previous plate.
+        public static bool Place(string sequence_text, string step_text)
         {
             Document doc =
                 Application.DocumentManager.MdiActiveDocument;
 
             if (doc == null)
-                return;
+                return false;
 
             Editor editor = doc.Editor;
 
-            string sequence =
-                FlowPathSettings.Sequence.Trim().ToUpperInvariant();
-
-            string step =
-                FlowPathSettings.Step.Trim().ToUpperInvariant();
+            string sequence = sequence_text.Trim().ToUpperInvariant();
+            string step = step_text.Trim().ToUpperInvariant();
 
             if (sequence.Length == 0 && step.Length == 0)
             {
                 editor.WriteMessage(
                     "\nEnter Sequence and/or Step in the Flow Path palette first.");
 
-                return;
+                return false;
             }
 
             LayerManager.EnsureLayers(doc);
 
             Database db = doc.Database;
 
-            // Paper space layout: the box is placed relative to the
-            // top left of the paper. In model space there is no paper,
-            // so the top left corner is picked instead.
             bool in_layout = IsLayout();
 
-            Point3d top_left;
+            Point3d position;
+            ObjectId space_id;
 
             if (in_layout)
             {
-                top_left = GetPaperTopLeft(db);
+                LayoutManager layouts = LayoutManager.Current;
+                ObjectId layout_id =
+                    layouts.GetLayoutId(layouts.CurrentLayout);
+
+                position = GetPlatePosition(db, layout_id);
+                space_id = GetLayoutSpaceId(db, layout_id);
             }
             else
             {
@@ -84,27 +93,83 @@ namespace FlowPath
                     "\nSpecify top left corner of Sequence/Step box: ");
 
                 if (pick.Status != PromptStatus.OK)
-                    return;
+                    return false;
 
-                top_left = pick.Value;
+                position = pick.Value;
+                space_id = db.CurrentSpaceId;
             }
 
-            double offset = in_layout ? PAPER_OFFSET : 0;
+            using (doc.LockDocument())
+            {
+                PlaceIn(db, space_id, position, sequence, step);
+            }
 
-            Point3d position = new Point3d(
-                top_left.X + offset,
-                top_left.Y - offset,
-                0);
+            return true;
+        }
 
+        // Puts the plate on a drawing file that is not open, so it
+        // matches the file's sequence and step. The file is saved in
+        // place. Returns false if the drawing has no paper space layout.
+        public static bool ApplyToFile(
+            string path,
+            string sequence_text,
+            string step_text)
+        {
+            string sequence = sequence_text.Trim().ToUpperInvariant();
+            string step = step_text.Trim().ToUpperInvariant();
+
+            Database previous = HostApplicationServices.WorkingDatabase;
+
+            using (Database db = new Database(false, true))
+            {
+                db.ReadDwgFile(
+                    path, FileOpenMode.OpenForReadAndAllShare, true, "");
+
+                db.CloseInput(true);
+
+                // New entities take their defaults from this database.
+                HostApplicationServices.WorkingDatabase = db;
+
+                try
+                {
+                    ObjectId layout_id = FindPaperLayout(db);
+
+                    if (layout_id.IsNull)
+                        return false;
+
+                    LayerManager.EnsureLayers(db);
+
+                    PlaceIn(
+                        db,
+                        GetLayoutSpaceId(db, layout_id),
+                        GetPlatePosition(db, layout_id),
+                        sequence,
+                        step);
+
+                    db.SaveAs(path, DwgVersion.Current);
+                }
+                finally
+                {
+                    HostApplicationServices.WorkingDatabase = previous;
+                }
+            }
+
+            return true;
+        }
+
+        private static void PlaceIn(
+            Database db,
+            ObjectId space_id,
+            Point3d position,
+            string sequence,
+            string step)
+        {
             using (Transaction tr =
                 db.TransactionManager.StartTransaction())
             {
                 BlockTableRecord space =
                     (BlockTableRecord)tr.GetObject(
-                        in_layout
-                            ? GetLayoutSpaceId(tr)
-                            : db.CurrentSpaceId,
-                        OpenMode.ForWrite);
+                        space_id, OpenMode.ForWrite);
 
                 ObjectId definition_id = GetOrCreateDefinition(tr, db);
 
@@ -147,48 +212,50 @@ namespace FlowPath
                 if (!block_table.Has(FlowPathNames.HEADER_BLOCK))
                     return false;
 
-                ObjectId definition_id =
-                    block_table[FlowPathNames.HEADER_BLOCK];
+                BlockTableRecord definition =
+                    (BlockTableRecord)tr.GetObject(
+                        block_table[FlowPathNames.HEADER_BLOCK],
+                        OpenMode.ForRead);
 
-                // Look in the current space first.
-                List<ObjectId> spaces = new List<ObjectId>();
+                // The plate in the current space wins; otherwise any plate.
+                ObjectId current_space = IsLayout()
+                    ? GetCurrentLayoutSpaceId(tr)
+                    : db.CurrentSpaceId;
 
-                spaces.Add(IsLayout()
-                    ? GetLayoutSpaceId(tr)
-                    : db.CurrentSpaceId);
+                BlockReference found = null;
 
-                foreach (ObjectId id in block_table)
+                foreach (ObjectId id in
+                    definition.GetBlockReferenceIds(true, true))
                 {
-                    if (!spaces.Contains(id))
-                        spaces.Add(id);
-                }
-
-                foreach (ObjectId space_id in spaces)
-                {
-                    BlockTableRecord space =
-                        (BlockTableRecord)tr.GetObject(
-                            space_id, OpenMode.ForRead);
-
-                    if (!space.IsLayout)
+                    if (id.IsErased)
                         continue;
 
-                    foreach (ObjectId id in space)
-                    {
-                        BlockReference reference =
-                            tr.GetObject(id, OpenMode.ForRead)
-                            as BlockReference;
+                    BlockReference reference =
+                        tr.GetObject(id, OpenMode.ForRead)
+                        as BlockReference;
 
-                        if (reference == null ||
-                            reference.BlockTableRecord != definition_id)
-                            continue;
+                    if (reference == null)
+                        continue;
 
-                        ReadAttributes(tr, reference);
+                    BlockTableRecord owner =
+                        (BlockTableRecord)tr.GetObject(
+                            reference.OwnerId, OpenMode.ForRead);
 
-                        return true;
-                    }
+                    if (!owner.IsLayout)
+                        continue;
+
+                    found = reference;
+
+                    if (reference.OwnerId == current_space)
+                        break;
                 }
 
-                return false;
+                if (found == null)
+                    return false;
+
+                ReadAttributes(tr, found);
+
+                return true;
             }
         }
 
@@ -258,16 +325,26 @@ namespace FlowPath
             BlockTableRecord space,
             ObjectId definition_id)
         {
+            BlockTableRecord definition =
+                (BlockTableRecord)tr.GetObject(
+                    definition_id, OpenMode.ForRead);
+
+            // Asks the block for its references instead of scanning the
+            // whole space (a model space can hold thousands of objects).
             List<ObjectId> old = new List<ObjectId>();
 
-            foreach (ObjectId id in space)
+            foreach (ObjectId id in
+                definition.GetBlockReferenceIds(true, true))
             {
+                if (id.IsErased)
+                    continue;
+
                 BlockReference reference =
                     tr.GetObject(id, OpenMode.ForRead)
                     as BlockReference;
 
                 if (reference != null &&
-                    reference.BlockTableRecord == definition_id)
+                    reference.OwnerId == space.ObjectId)
                     old.Add(id);
             }
 
@@ -309,21 +386,8 @@ namespace FlowPath
                 0, -height, width, height,
                 FlowPathColours.CYAN_LAYER);
 
-            Polyline border = new Polyline(4);
-
-            border.AddVertexAt(0,
-                new Point2d(0, -height), 0, 0, 0);
-
-            border.AddVertexAt(1,
-                new Point2d(width, -height), 0, 0, 0);
-
-            border.AddVertexAt(2,
-                new Point2d(width, 0), 0, 0, 0);
-
-            border.AddVertexAt(3,
-                new Point2d(0, 0), 0, 0, 0);
-
-            border.Closed = true;
+            Polyline border = FlowPathHatch.CreateRectangle(
+                0, -height, width, height);
 
             Style(border);
             border.LineWeight = LineWeight.LineWeight050;
@@ -463,13 +527,10 @@ namespace FlowPath
         // Blue, opaque regardless of the layer transparency.
         private static void Style(Entity entity)
         {
-            entity.Layer = FlowPathColours.BLUE_LAYER;
-            entity.ColorIndex = 256;
-            entity.Transparency =
-                new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(entity, FlowPathColours.BLUE_LAYER);
         }
 
-        private static ObjectId GetLayoutSpaceId(Transaction tr)
+        private static ObjectId GetCurrentLayoutSpaceId(Transaction tr)
         {
             LayoutManager layouts = LayoutManager.Current;
 
@@ -481,19 +542,92 @@ namespace FlowPath
             return layout.BlockTableRecordId;
         }
 
-        // Top left of the paper in paper space coordinates. Assumes a
-        // full bleed paper size (no unprintable margins).
-        private static Point3d GetPaperTopLeft(Database db)
+        private static ObjectId GetLayoutSpaceId(
+            Database db,
+            ObjectId layout_id)
         {
             using (Transaction tr =
                 db.TransactionManager.StartTransaction())
             {
-                LayoutManager layouts = LayoutManager.Current;
-
                 Layout layout =
-                    (Layout)tr.GetObject(
-                        layouts.GetLayoutId(layouts.CurrentLayout),
-                        OpenMode.ForRead);
+                    (Layout)tr.GetObject(layout_id, OpenMode.ForRead);
+
+                ObjectId id = layout.BlockTableRecordId;
+
+                tr.Commit();
+
+                return id;
+            }
+        }
+
+        // Name of the first paper space layout, or null if there is none.
+        public static string GetFirstPaperLayoutName(Database db)
+        {
+            ObjectId layout_id = FindPaperLayout(db);
+
+            if (layout_id.IsNull)
+                return null;
+
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                Layout layout =
+                    (Layout)tr.GetObject(layout_id, OpenMode.ForRead);
+
+                string name = layout.LayoutName;
+
+                tr.Commit();
+
+                return name;
+            }
+        }
+
+        // The first paper space layout of a drawing (a P&ID has one).
+        private static ObjectId FindPaperLayout(Database db)
+        {
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                DBDictionary layouts =
+                    (DBDictionary)tr.GetObject(
+                        db.LayoutDictionaryId, OpenMode.ForRead);
+
+                ObjectId found = ObjectId.Null;
+                int order = int.MaxValue;
+
+                foreach (DBDictionaryEntry entry in layouts)
+                {
+                    Layout layout =
+                        (Layout)tr.GetObject(
+                            entry.Value, OpenMode.ForRead);
+
+                    if (layout.ModelType)
+                        continue;
+
+                    if (layout.TabOrder < order)
+                    {
+                        order = layout.TabOrder;
+                        found = entry.Value;
+                    }
+                }
+
+                tr.Commit();
+
+                return found;
+            }
+        }
+
+        // The plate's top left corner: 10, 10 from the top left of the
+        // paper. Assumes a full bleed paper size (no unprintable margins).
+        private static Point3d GetPlatePosition(
+            Database db,
+            ObjectId layout_id)
+        {
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                Layout layout =
+                    (Layout)tr.GetObject(layout_id, OpenMode.ForRead);
 
                 Point2d size = layout.PlotPaperSize;
 
@@ -505,7 +639,10 @@ namespace FlowPath
 
                 tr.Commit();
 
-                return new Point3d(0, paper_height, 0);
+                return new Point3d(
+                    PAPER_OFFSET,
+                    paper_height - PAPER_OFFSET,
+                    0);
             }
         }
     }

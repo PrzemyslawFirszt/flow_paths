@@ -7,35 +7,60 @@ using System.IO;
 
 namespace FlowPath
 {
-    // Saves the drawing as "<Sequence> - <Step> - <file name>.dwg".
+    // Naming and saving of drawings as "<Sequence> - <Step> - <name>.dwg".
     public static class FlowPathSave
     {
-        private const string SEPARATOR = " - ";
+        // Saves with the Sequence and Step typed in the palette.
+        public static string SaveWithSequenceStep()
+        {
+            return SaveWithSequenceStep(
+                FlowPathSettings.Sequence,
+                FlowPathSettings.Step,
+                null);
+        }
 
-        public static void SaveWithSequenceStep()
+        public static string SaveWithSequenceStep(
+            string sequence_text,
+            string step_text,
+            IEnumerable<string> known_prefixes)
+        {
+            return SaveWithSequenceStep(
+                sequence_text, step_text, known_prefixes, null);
+        }
+
+        // Saves the active drawing as "<Sequence> - <Step> - <name>.dwg" in
+        // folder_override (the project folder), or next to the drawing if
+        // that is null. Returns the saved path, or null if nothing was saved.
+        public static string SaveWithSequenceStep(
+            string sequence_text,
+            string step_text,
+            IEnumerable<string> known_prefixes,
+            string folder_override)
         {
             Document doc =
                 Application.DocumentManager.MdiActiveDocument;
 
             if (doc == null)
-                return;
+                return null;
 
             Editor editor = doc.Editor;
 
-            string sequence = Clean(FlowPathSettings.Sequence);
-            string step = Clean(FlowPathSettings.Step);
-
-            if (sequence.Length == 0 && step.Length == 0)
+            if (FlowPathNaming.Clean(sequence_text).Length == 0 &&
+                FlowPathNaming.Clean(step_text).Length == 0)
             {
                 editor.WriteMessage(
                     "\nEnter Sequence and/or Step in the Flow Path palette first.");
 
-                return;
+                return null;
             }
 
             string folder;
 
-            if (doc.IsNamedDrawing)
+            if (!string.IsNullOrEmpty(folder_override))
+            {
+                folder = folder_override;
+            }
+            else if (doc.IsNamedDrawing)
             {
                 folder = Path.GetDirectoryName(doc.Name);
             }
@@ -45,24 +70,11 @@ namespace FlowPath
                     Application.GetSystemVariable("SAVEFILEPATH"));
             }
 
-            string original = Path.GetFileNameWithoutExtension(doc.Name);
-
-            // Avoid stacking the prefix when the drawing was already
-            // saved with it.
-            List<string> parts = new List<string>();
-
-            if (sequence.Length > 0)
-                parts.Add(sequence);
-
-            if (step.Length > 0)
-                parts.Add(step);
-
-            string prefix = string.Join(SEPARATOR, parts) + SEPARATOR;
-
-            string name = original.StartsWith(
-                prefix, StringComparison.OrdinalIgnoreCase)
-                ? original
-                : prefix + original;
+            string name = FlowPathNaming.BuildName(
+                Path.GetFileNameWithoutExtension(doc.Name),
+                sequence_text,
+                step_text,
+                known_prefixes);
 
             string path = Path.Combine(folder, name + ".dwg");
 
@@ -88,7 +100,7 @@ namespace FlowPath
                     answer.StringResult != "Yes")
                 {
                     editor.WriteMessage("\nNot saved.");
-                    return;
+                    return null;
                 }
             }
 
@@ -97,13 +109,19 @@ namespace FlowPath
                 // Already has the target name: a plain save is enough.
                 doc.Editor.Command("_.QSAVE");
                 editor.WriteMessage("\nSaved as " + path);
-                return;
+                return path;
             }
 
             if (SaveAs(doc, path))
+            {
                 editor.WriteMessage("\nSaved as " + path);
-            else
-                editor.WriteMessage("\nSave failed; the drawing was not renamed.");
+                return path;
+            }
+
+            editor.WriteMessage(
+                "\nSave failed; the drawing was not renamed.");
+
+            return null;
         }
 
         // Runs SAVEAS so the open drawing takes the new name
@@ -128,53 +146,55 @@ namespace FlowPath
                 File.Move(path, backup);
             }
 
+            bool renamed = false;
+
             try
             {
-                Application.SetSystemVariable("FILEDIA", 0);
+                try
+                {
+                    Application.SetSystemVariable("FILEDIA", 0);
 
-                doc.Editor.Command(
-                    "_.SAVEAS",
-                    "",     // file format: keep the current one
-                    path);
+                    doc.Editor.Command(
+                        "_.SAVEAS",
+                        "",     // file format: keep the current one
+                        path);
+                }
+                finally
+                {
+                    Application.SetSystemVariable("FILEDIA", old_filedia);
+                }
+
+                renamed = File.Exists(path) &&
+                    string.Equals(
+                        Path.GetFullPath(doc.Name),
+                        Path.GetFullPath(path),
+                        StringComparison.OrdinalIgnoreCase);
+            }
+            catch (System.Exception ex)
+            {
+                FlowPathLog.Error(doc.Editor, "Save failed", ex);
             }
             finally
             {
-                Application.SetSystemVariable("FILEDIA", old_filedia);
-            }
-
-            bool renamed = File.Exists(path) &&
-                string.Equals(
-                    Path.GetFullPath(doc.Name),
-                    Path.GetFullPath(path),
-                    StringComparison.OrdinalIgnoreCase);
-
-            if (backup != null)
-            {
-                if (renamed)
+                // Runs even when SAVEAS throws, so the file that was moved
+                // aside is never lost.
+                if (backup != null)
                 {
-                    File.Delete(backup);
-                }
-                else
-                {
-                    if (File.Exists(path))
-                        File.Delete(path);
+                    if (renamed)
+                    {
+                        File.Delete(backup);
+                    }
+                    else
+                    {
+                        if (File.Exists(path))
+                            File.Delete(path);
 
-                    File.Move(backup, path);
+                        File.Move(backup, path);
+                    }
                 }
             }
 
             return renamed;
-        }
-
-        // Removes characters that are not allowed in file names.
-        private static string Clean(string text)
-        {
-            text = text.Trim();
-
-            foreach (char c in Path.GetInvalidFileNameChars())
-                text = text.Replace(c, '_');
-
-            return text;
         }
     }
 }

@@ -1,8 +1,8 @@
-using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace FlowPath
 {
@@ -25,6 +25,10 @@ namespace FlowPath
             if (side <= 1e-9)
                 throw new InvalidOperationException(
                     "Instrument geometry has zero width.");
+
+            // Marking an instrument again replaces its earlier highlight.
+            EraseExistingHighlights(
+                tr, db, db.CurrentSpaceId, x1, y1, side);
 
             ObjectId definition_id = GetOrCreateDefinition(
                 tr, db, state);
@@ -57,6 +61,94 @@ namespace FlowPath
             return reference.ObjectId;
         }
 
+        // Erases the highlight blocks already placed on this instrument
+        // (same insertion point and size) in the given space.
+        private static void EraseExistingHighlights(
+            Transaction tr,
+            Database db,
+            ObjectId space_id,
+            double x,
+            double y,
+            double side)
+        {
+            BlockTable block_table =
+                (BlockTable)tr.GetObject(
+                    db.BlockTableId, OpenMode.ForRead);
+
+            double tolerance = side * 0.01;
+
+            foreach (FlowPathState state in FlowPathStates.All)
+            {
+                string name =
+                    FlowPathNames.HIGHLIGHT_BLOCK_PREFIX + state.Code;
+
+                if (!block_table.Has(name))
+                    continue;
+
+                BlockTableRecord definition =
+                    (BlockTableRecord)tr.GetObject(
+                        block_table[name], OpenMode.ForRead);
+
+                foreach (ObjectId id in
+                    definition.GetBlockReferenceIds(true, true))
+                {
+                    if (id.IsErased)
+                        continue;
+
+                    BlockReference reference =
+                        (BlockReference)tr.GetObject(
+                            id, OpenMode.ForRead);
+
+                    if (reference.OwnerId != space_id ||
+                        Math.Abs(reference.Position.X - x) > tolerance ||
+                        Math.Abs(reference.Position.Y - y) > tolerance ||
+                        Math.Abs(reference.ScaleFactors.X - side) > tolerance)
+                        continue;
+
+                    reference.UpgradeOpen();
+                    reference.Erase();
+                }
+            }
+        }
+
+        // Change this when the drawing code of the highlight changes (the
+        // layers, colours and flags of the states are covered by the stamp
+        // itself). Drawings are then refreshed the next time a state is used.
+        private const int GEOMETRY_VERSION = 1;
+
+        private static string definition_stamp;
+
+        // Stored in the block definition. A definition with another stamp
+        // was built by a different version and is rebuilt.
+        private static string GetDefinitionStamp()
+        {
+            if (definition_stamp != null)
+                return definition_stamp;
+
+            StringBuilder text = new StringBuilder();
+
+            foreach (FlowPathState state in FlowPathStates.All)
+            {
+                text.Append(state.Code).Append('|')
+                    .Append(state.FillLayer).Append('|')
+                    .Append(state.OutlineLayer).Append('|')
+                    .Append(state.Striped).Append('|')
+                    .Append(state.Split).Append('|')
+                    .Append(state.RequiresText).Append(';');
+            }
+
+            // FNV-1a hash: stable between runs.
+            uint hash = 2166136261;
+
+            foreach (char c in text.ToString())
+                hash = (hash ^ c) * 16777619;
+
+            definition_stamp =
+                "FlowPath " + GEOMETRY_VERSION + " " + hash.ToString("x8");
+
+            return definition_stamp;
+        }
+
         private static ObjectId GetOrCreateDefinition(
             Transaction tr,
             Database db,
@@ -76,7 +168,15 @@ namespace FlowPath
                 definition_id = block_table[block_name];
 
                 definition = (BlockTableRecord)tr.GetObject(
-                    definition_id, OpenMode.ForWrite);
+                    definition_id, OpenMode.ForRead);
+
+                // Already built by this version of the plugin: reuse it.
+                // Rebuilding on every pick would regenerate every highlight
+                // in the drawing and leave erased objects behind.
+                if (definition.Comments == GetDefinitionStamp())
+                    return definition_id;
+
+                definition.UpgradeOpen();
 
                 // Refresh existing geometry while preserving
                 // the attribute definition and its references.
@@ -115,6 +215,8 @@ namespace FlowPath
             }
 
             CreateDefinitionGeometry(tr, definition, state);
+
+            definition.Comments = GetDefinitionStamp();
 
             if (RequiresText(state) &&
                 !HasAttributeDefinition(tr, definition))
@@ -202,7 +304,7 @@ namespace FlowPath
             }
         }
 
-        private static Polyline CreateRectangle(
+        internal static Polyline CreateRectangle(
             double x,
             double y,
             double width,
@@ -276,9 +378,7 @@ namespace FlowPath
             Polyline outline = CreateRectangle(
                 0, 0, 1, 1);
 
-            outline.Layer = layer;
-            outline.ColorIndex = 256;
-            outline.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(outline, layer);
             outline.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(outline);
@@ -298,9 +398,7 @@ namespace FlowPath
                 new Point3d(x1, y1, 0),
                 new Point3d(x2, y2, 0));
 
-            border.Layer = layer;
-            border.ColorIndex = 256;
-            border.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(border, layer);
             border.LineWeight = LineWeight.LineWeight050;
 
             definition.AppendEntity(border);
@@ -333,9 +431,7 @@ namespace FlowPath
                     new Point3d(x1, y1, 0),
                     new Point3d(x2, y2, 0));
 
-                line.Layer = layer;
-                line.ColorIndex = 256;
-                line.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+                FlowPathStyle.SetOpaque(line, layer);
 
                 definition.AppendEntity(line);
                 tr.AddNewlyCreatedDBObject(line, true);
@@ -410,9 +506,7 @@ namespace FlowPath
             attribute.TextString = "";
             attribute.Position = new Point3d(0, 1.15, 0);
             attribute.Height = 0.15;
-            attribute.Layer = FlowPathColours.VIOLET_LAYER;
-            attribute.ColorIndex = 256;
-            attribute.Transparency = new Transparency(FlowPathNames.OPAQUE_ALPHA);
+            FlowPathStyle.SetOpaque(attribute, FlowPathColours.VIOLET_LAYER);
             attribute.Invisible = false;
             attribute.Constant = false;
             attribute.Verifiable = false;
@@ -482,6 +576,10 @@ namespace FlowPath
                     continue;
 
                 attribute.TextString = text;
+
+                if (FlowPathSettings.FlowPathTextHeight > 0)
+                    attribute.Height = FlowPathSettings.FlowPathTextHeight;
+
                 attribute.Position = position;
                 attribute.Invisible = false;
 
