@@ -81,10 +81,10 @@ namespace FlowPath
             AddButton(toolbar, 0, 1, "Open", OpenSelected,
                 "Open the selected drawing (or double-click it)");
 
-            AddButton(toolbar, 1, 1, "Up", () => Move(-1),
+            AddButton(toolbar, 1, 1, "Up", () => MoveSelected(-1),
                 "Move the selected item up (or drag and drop)");
 
-            AddButton(toolbar, 2, 1, "Down", () => Move(1),
+            AddButton(toolbar, 2, 1, "Down", () => MoveSelected(1),
                 "Move the selected item down (or drag and drop)");
 
             AddButton(toolbar, 3, 1, "Remove", RemoveSelected,
@@ -955,7 +955,7 @@ namespace FlowPath
                 .Replace('/', '\\');
         }
 
-        private void Move(int direction)
+        private void MoveSelected(int direction)
         {
             TreeNode node = tree.SelectedNode;
 
