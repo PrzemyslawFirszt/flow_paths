@@ -196,38 +196,51 @@ namespace FlowPath
                 File.Move(path, backup);
             }
 
+            bool renamed = false;
+
             try
             {
-                Application.SetSystemVariable("FILEDIA", 0);
+                try
+                {
+                    Application.SetSystemVariable("FILEDIA", 0);
 
-                doc.Editor.Command(
-                    "_.SAVEAS",
-                    "",     // file format: keep the current one
-                    path);
+                    doc.Editor.Command(
+                        "_.SAVEAS",
+                        "",     // file format: keep the current one
+                        path);
+                }
+                finally
+                {
+                    Application.SetSystemVariable("FILEDIA", old_filedia);
+                }
+
+                renamed = File.Exists(path) &&
+                    string.Equals(
+                        Path.GetFullPath(doc.Name),
+                        Path.GetFullPath(path),
+                        StringComparison.OrdinalIgnoreCase);
+            }
+            catch (System.Exception ex)
+            {
+                FlowPathLog.Error(doc.Editor, "Save failed", ex);
             }
             finally
             {
-                Application.SetSystemVariable("FILEDIA", old_filedia);
-            }
-
-            bool renamed = File.Exists(path) &&
-                string.Equals(
-                    Path.GetFullPath(doc.Name),
-                    Path.GetFullPath(path),
-                    StringComparison.OrdinalIgnoreCase);
-
-            if (backup != null)
-            {
-                if (renamed)
+                // Runs even when SAVEAS throws, so the file that was moved
+                // aside is never lost.
+                if (backup != null)
                 {
-                    File.Delete(backup);
-                }
-                else
-                {
-                    if (File.Exists(path))
-                        File.Delete(path);
+                    if (renamed)
+                    {
+                        File.Delete(backup);
+                    }
+                    else
+                    {
+                        if (File.Exists(path))
+                            File.Delete(path);
 
-                    File.Move(backup, path);
+                        File.Move(backup, path);
+                    }
                 }
             }
 
