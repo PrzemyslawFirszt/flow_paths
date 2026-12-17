@@ -36,8 +36,14 @@ namespace FlowPath
                 Application.GetSystemVariable(
                     "PLOTTRANSPARENCYOVERRIDE");
 
+            // The plot has to finish before the batch closes the drawing.
+            object old_background =
+                Application.GetSystemVariable("BACKGROUNDPLOT");
+
             try
             {
+                Application.SetSystemVariable("BACKGROUNDPLOT", 0);
+
                 Application.SetSystemVariable(
                     "PLOTTRANSPARENCYOVERRIDE", 2);
 
@@ -54,6 +60,9 @@ namespace FlowPath
             {
                 Application.SetSystemVariable(
                     "PLOTTRANSPARENCYOVERRIDE", old_transparency);
+
+                Application.SetSystemVariable(
+                    "BACKGROUNDPLOT", old_background);
             }
         }
 

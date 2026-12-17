@@ -565,6 +565,28 @@ namespace FlowPath
             }
         }
 
+        // Name of the first paper space layout, or null if there is none.
+        public static string GetFirstPaperLayoutName(Database db)
+        {
+            ObjectId layout_id = FindPaperLayout(db);
+
+            if (layout_id.IsNull)
+                return null;
+
+            using (Transaction tr =
+                db.TransactionManager.StartTransaction())
+            {
+                Layout layout =
+                    (Layout)tr.GetObject(layout_id, OpenMode.ForRead);
+
+                string name = layout.LayoutName;
+
+                tr.Commit();
+
+                return name;
+            }
+        }
+
         // The first paper space layout of a drawing (a P&ID has one).
         private static ObjectId FindPaperLayout(Database db)
         {

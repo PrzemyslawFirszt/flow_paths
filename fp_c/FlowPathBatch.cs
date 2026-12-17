@@ -1,4 +1,5 @@
 using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -99,6 +100,8 @@ namespace FlowPath
 
             try
             {
+                ShowPaperLayout();
+
                 FlowPathPlot.PrintPdf(
                     current.Number.ToString("D" + digits) + " - ");
 
@@ -113,6 +116,24 @@ namespace FlowPath
             // Closing a drawing has to happen outside its own command.
             Application.DocumentManager.ExecuteInApplicationContext(
                 AfterPlot, null);
+        }
+
+        // The plate and the drawing sheet live in the paper layout, so the
+        // batch always plots that, whichever tab was active when the
+        // drawing was saved.
+        private static void ShowPaperLayout()
+        {
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+
+            if (doc == null)
+                return;
+
+            string layout =
+                FlowPathHeader.GetFirstPaperLayoutName(doc.Database);
+
+            if (layout != null &&
+                LayoutManager.Current.CurrentLayout != layout)
+                LayoutManager.Current.CurrentLayout = layout;
         }
 
         private static void AfterPlot(object state)
